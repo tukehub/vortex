@@ -93,15 +93,40 @@ var _net_badge_t := 0.0
 var _net_recent_stall := 0.0
 
 
+## Set by Game.goto before the scene enters the tree: build the city a step
+## a frame, reporting progress, so the loading screen keeps moving. Built in
+## one go otherwise (tests and tools use the scene straight away).
+var staged := false
+## True once the city, the race and the UI exist; `built` fires then.
+var is_built := false
+signal built
+
+
 func _ready() -> void:
 	city_id = str(Game.race_opts.city)
 	env_id = Game.city_env(city_id)
 	Quality.apply_viewport(get_viewport())
-	_build_world()
+	if staged:
+		set_process(false)
+		set_process_unhandled_input(false)
+	await _build_world()
 	_build_race()
+	await _stage(0.97)
 	_build_ui()
 	Quality.budget_changed.connect(_apply_render_budget)
+	set_process(true)
+	set_process_unhandled_input(true)
+	is_built = true
 	_begin()
+	built.emit()
+
+
+## A staged build's step: report how far it got and let a frame draw.
+func _stage(progress: float) -> void:
+	if not staged:
+		return
+	Game.report_build(progress)
+	await get_tree().process_frame
 
 
 func _apply_render_budget() -> void:
@@ -170,6 +195,7 @@ func _build_world() -> void:
 	else:
 		sea.free()
 		sea = null
+	await _stage(0.12)
 	var reverse := bool(Game.race_setting("reverse"))
 	track = RaceTrack.load_city(city_id, reverse)
 	route_guide = RouteGuide.new(track)
@@ -188,6 +214,7 @@ func _build_world() -> void:
 	road.build(track, float(tj.get("hw", track.half_w)), sky.wet, terrain.base_height_at, reverse)
 	road.set_layout(int(tj.get("lanes", 4)), bool(tj.get("one_way", false)))
 	road.add_island_aprons(track)
+	await _stage(0.3)
 	if tj.has("tunnel"):
 		var tunnel := preload("res://scripts/world/vlore_tunnel.gd").new()
 		tunnel.name = "UjiIFtohteTunnel"
@@ -203,11 +230,16 @@ func _build_world() -> void:
 		road.add_child(street)
 		street.build(track, section.x, section.y)
 		road.surface_mat.set_shader_parameter("stone_section", section)
+	elif tj.has("setts"):
+		# Gjirokastër's old town: grey limestone setts, no Muradie frontages.
+		road.surface_mat.set_shader_parameter("stone_section", _road_section(tj.setts, reverse))
+		road.surface_mat.set_shader_parameter("stone_tint", Vector3(0.25, 0.25, 0.245))
 	var route_signs := RouteSigns.new()
 	route_signs.name = "RouteSigns"
 	road.add_child(route_signs)
 	route_signs.build(track, route_guide, terrain.base_height_at, tj.get("views", []))
 	RaceReflections.hide_detail(route_signs.posts)
+	await _stage(0.38)
 	buildings = Buildings.new()
 	var side_path := "res://assets/cities/%s/roads.glb" % city_id
 	if Quality.preset != "low" and ResourceLoader.exists(side_path):
@@ -219,20 +251,24 @@ func _build_world() -> void:
 			ribbon.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			ribbon.visibility_range_end = 750.0
 			ribbon.visibility_range_end_margin = 75.0
+	await _stage(0.45)
 	var bld := buildings
 	add_child(bld)
 	bld.load_city(city_id)
 	bld.set_env(sky.night, sky.wet)
+	await _stage(0.56)
 	if FileAccess.file_exists(CityRiver.path_for(city_id)):
 		river = CityRiver.new()
 		add_child(river)
 		river.build(city_id, terrain, track)
 		river.set_env(sky.wet, sky.night)
+	await _stage(0.63)
 	if FileAccess.file_exists(OldQuarter.path_for(city_id)):
 		quarters = OldQuarter.new()
 		add_child(quarters)
 		quarters.build(city_id, terrain)
 		quarters.set_night(sky.night)
+	await _stage(0.74)
 	if FileAccess.file_exists(VloreInfill.path_for(city_id)):
 		infill = VloreInfill.new()
 		add_child(infill)
@@ -242,11 +278,13 @@ func _build_world() -> void:
 		boulevard = VloreBoulevard.new()
 		add_child(boulevard)
 		boulevard.build(track, boulevard_data, road.street, terrain)
+	await _stage(0.78)
 	props = Props.new()
 	add_child(props)
 	props.load_city(city_id, terrain, track, reverse)
 	props.set_night(sky.night)
 	road.set_crossings(track, props.road_marks.get("crossings", []), true)
+	await _stage(0.9)
 	reflections = RaceReflections.new()
 	reflections.name = "Reflections"
 	add_child(reflections)

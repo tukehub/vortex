@@ -241,6 +241,16 @@ func load_anchors(anchors: Array, terrain: Terrain = null, track: RaceTrack = nu
 			berat.name = "BeratCastle"
 			root.add_child(berat)
 			berat.build(terrain)
+		elif str(anchor.id) == "castle_gjirokaster" and FileAccess.file_exists(GjirokasterCastle.DATA_PATH):
+			var gjirokaster := GjirokasterCastle.new()
+			gjirokaster.name = "GjirokasterCastle"
+			root.add_child(gjirokaster)
+			gjirokaster.build(terrain)
+		elif str(anchor.id) in ["bazaar_mosque", "cerciz_topulli", "zekate_house"]:
+			var heritage := GjirokasterHeritage.new()
+			heritage.name = "GjirokasterHeritage"
+			root.add_child(heritage)
+			heritage.build(str(anchor.id), terrain)
 		elif str(anchor.id) == "rozafa" and FileAccess.file_exists(RozafaCastle.DATA):
 			var castle := RozafaCastle.new()
 			castle.name = "RozafaCastle"

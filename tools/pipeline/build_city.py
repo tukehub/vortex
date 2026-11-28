@@ -35,7 +35,8 @@ import street_props  # noqa: E402
 import rozafa  # noqa: E402
 from river import River  # noqa: E402
 import old_quarters  # noqa: E402
-import berat_castle  # noqa: E402
+import berat_castle
+import gjirokaster_castle  # noqa: E402
 import vlore_boulevard  # noqa: E402
 import vlore_infill  # noqa: E402
 import finish_line  # noqa: E402
@@ -676,11 +677,13 @@ def place_tirana_finish(points, city, proj):
     return points[start:] + points[:start]
 
 
-def smooth_elevation(y, spacing):
+def smooth_elevation(y, spacing, max_grade=0.085):
+    """Smooth the lap's profile until no step is steeper than `max_grade`
+    (8.5 %; Gjirokastër's old-town streets keep their real 13 %)."""
     y = smooth_closed(y[:, None], 16, 4)[:, 0]
     for _ in range(12):
         slope = np.abs(np.diff(np.concatenate([y, y[:1]]))) / spacing
-        if slope.max() < 0.085:
+        if slope.max() < max_grade:
             break
         y = smooth_closed(y[:, None], 12, 1)[:, 0]
     return y
@@ -740,7 +743,28 @@ class TrackRef:
 
 
 # --------------------------------------------------------------------------- terrain
-def conform_terrain(h, x0, z0, cell, ref, hw):
+def _other_legs_low(ref, x, z, i, radius):
+    """The lowest road point within `radius` of (x, z) that lies more than
+    three radii along the lap from point `i` (another leg), minus 0.5 m; inf
+    when there is none."""
+    n = len(ref.xz)
+    spacing = float(np.mean(np.linalg.norm(np.diff(ref.xz[:64], axis=0), axis=1)))
+    apart = int(3.0 * radius / max(spacing, 1e-6))
+    low = np.inf
+    cx, cz = int(x // ref.cell), int(z // ref.cell)
+    reach = int(math.ceil(radius / ref.cell))
+    for dx in range(-reach, reach + 1):
+        for dz in range(-reach, reach + 1):
+            for j in ref.grid.get((cx + dx, cz + dz), ()):
+                gap = abs(j - i)
+                if min(gap, n - gap) <= apart:
+                    continue
+                if (ref.xz[j, 0] - x) ** 2 + (ref.xz[j, 1] - z) ** 2 <= radius * radius:
+                    low = min(low, ref.y[j] - 0.5)
+    return low
+
+
+def conform_terrain(h, x0, z0, cell, ref, hw, fill=False):
     """Carve every grid corner supporting the road below its lowest nearby height.
 
     A 15 m DEM cell straddles narrow roads. Averaging heights only inside the
@@ -768,12 +792,52 @@ def conform_terrain(h, x0, z0, cell, ref, hw):
                 if d <= outer:
                     target[rz, rx] = min(target[rz, rx], ref.y[i] - 0.5)
     for rz, rx in zip(*np.nonzero(np.isfinite(target))):
-        d, _ = ref.nearest(x0 + rx * cell, z0 + rz * cell)
+        d, i = ref.nearest(x0 + rx * cell, z0 + rz * cell)
+        if fill:
+            # Steep streets and switchbacks (Gjirokastër): the ground follows
+            # the nearest road, not the lowest one within 60 m, which on a
+            # 13 % grade is the same street 8 m further down and at a
+            # switchback the leg below; a corner that carries another leg's
+            # carriageway still goes down to that leg.
+            target[rz, rx] = min(ref.y[i] - 0.5, _other_legs_low(ref, x0 + rx * cell, z0 + rz * cell, i, hw + 1.5 * cell))
         u = min(1.0, max(0.0, (d - inner) / (outer - inner)))
         blend = 1.0 - u * u * (3.0 - 2.0 * u)
         # Only cut terrain; do not raise it above a lower road on a nearby bend.
-        h[rz, rx] = min(h[rz, rx], h[rz, rx] * (1 - blend) + target[rz, rx] * blend)
+        shaped = h[rz, rx] * (1 - blend) + target[rz, rx] * blend
+        # `fill`: also bank the ground up to a road the profile holds above it
+        # (target is the lowest road nearby, so no lower road is buried).
+        h[rz, rx] = max(h[rz, rx], shaped) if fill and shaped > h[rz, rx] else min(h[rz, rx], shaped)
+    if fill:
+        _settle_under_road(h, x0, z0, cell, ref, hw)
     return h
+
+
+def _settle_under_road(h, x0, z0, cell, ref, hw, clearance=0.2, passes=6):
+    """Following the nearest road point, a corner on the inside of a climbing
+    bend can take a height from further up the street and lift the ground
+    through the carriageway's edge. Lower the four corners round any point of
+    the carriageway the ground stands within `clearance` of."""
+    n = h.shape[0]
+    for _ in range(passes):
+        changed = False
+        for i in range(len(ref.xz)):
+            for lat in (-hw, -0.5 * hw, 0.0, 0.5 * hw, hw):
+                px = ref.xz[i, 0] + ref.nrm[i, 0] * lat
+                pz = ref.xz[i, 1] + ref.nrm[i, 1] * lat
+                fx = (px - x0) / cell
+                fz = (pz - z0) / cell
+                ix, iz = int(math.floor(fx)), int(math.floor(fz))
+                if not (0 <= ix < n - 1 and 0 <= iz < n - 1):
+                    continue
+                tx, tz = fx - ix, fz - iz
+                g = (h[iz, ix] * (1 - tx) * (1 - tz) + h[iz, ix + 1] * tx * (1 - tz)
+                     + h[iz + 1, ix] * (1 - tx) * tz + h[iz + 1, ix + 1] * tx * tz)
+                excess = g - (ref.y[i] - clearance)
+                if excess > 0.0:
+                    h[iz:iz + 2, ix:ix + 2] -= excess + 0.02
+                    changed = True
+        if not changed:
+            break
 
 
 def min_filter(h):
@@ -1563,7 +1627,7 @@ def build(cid, route_only=False):
         approach = max(0, first - 24)
         exit = min(len(dense) - 1, last + 24)
         y_raw[approach:exit + 1] = np.linspace(y_raw[approach], y_raw[exit], exit - approach + 1)
-    y = smooth_elevation(y_raw.astype(np.float64), SAMPLE)
+    y = smooth_elevation(y_raw.astype(np.float64), SAMPLE, city.get('max_grade', 0.085))
     ref = TrackRef(dense, y)
     ref.length = length
     map_span = max(4200, city.get('osm_radius', 0) * 2)
@@ -1571,7 +1635,7 @@ def build(cid, route_only=False):
         debug_map(osm, ref, hw, city, proj, os.path.join(CACHE, f'{cid}_map.png'), span=map_span)
         debug_map(osm, ref, hw, city, proj, os.path.join(CACHE, f'{cid}_zoom.png'), span=1800, size=1800)
         return
-    near = conform_terrain(near, nm['x0'], nm['z0'], nm['cell'], ref, hw)
+    near = conform_terrain(near, nm['x0'], nm['z0'], nm['cell'], ref, hw, city.get('fill_terrain', False))
     if river is not None:
         river.fit_to_track(ref, hw)
         river.find_footbridges(osm)
@@ -1613,7 +1677,7 @@ def build(cid, route_only=False):
         'id': cid, 'name': city['name'], 'hw': hw, 'length': round(length, 1), 'pts': pts,
         'style': city['style'], 'sea_level': sea_level,
         **({'tunnel': portals} if 'tunnel' in city else {}),
-        **{key: [proj.to_xz(*ll) for ll in city[key]] for key in ('stone_street', 'turnaround') if key in city},
+        **{key: [proj.to_xz(*ll) for ll in city[key]] for key in ('stone_street', 'setts', 'turnaround') if key in city},
         # A mountable median down the middle of a joined road: entry and exit
         # on the first pass (the game finds the other pass alongside).
         **({'median': median_ends(ref, proj, city['median'])} if 'median' in city else {}),
@@ -1647,11 +1711,16 @@ def build(cid, route_only=False):
     quarter_houses, quarter_polys = {}, []
     if city.get('old_quarters'):
         quarter_polys = old_quarters.quarter_polygons(city['old_quarters'], osm, proj)
-        quarter_houses = old_quarters.select(osm, quarter_polys)
+        quarter_houses = old_quarters.select(osm, quarter_polys, city.get('landmark_buildings', ()))
+        # A landmark's keepout clears the quarter's houses as it does other buildings.
+        zones = landmark_clearance_zones(city, proj)
+        quarter_houses = {wid: q for wid, q in quarter_houses.items()
+                          if not overlaps_landmark_bounds(osm.coords(osm.ways[wid]), zones)}
     build_buildings(osm, ref, hw, terrain_sample, city['style'], os.path.join(out, 'buildings.glb'), list(city.get('landmark_buildings', ())) + list(quarter_houses), landmark_clearance_zones(city, proj), height_fn, city.get('building_radius', BUILD_RADIUS), city.get('palette'),
                     sightline_rays(city, proj, ref, terrain_sample))
     if quarter_houses:
-        baked = old_quarters.bake(osm, quarter_houses, quarter_polys, terrain_sample, river, ref, hw)
+        baked = old_quarters.bake(osm, quarter_houses, quarter_polys, terrain_sample, river, ref, hw,
+                                  city.get('quarter_style', 'berat'))
         save_json(os.path.join(out, 'houses.json'), baked)
         counts = {name: sum(1 for h in baked['houses'] if h['q'] == i) for i, name in enumerate(baked['quarters'])}
         log(f'  old quarters: {len(baked["houses"])} houses {counts}')
@@ -1693,6 +1762,8 @@ def build(cid, route_only=False):
         rozafa.process_city()
     if cid == 'berat':
         berat_castle.process_city(cid, city, os.path.join(CACHE, 'osm', f'{cid}.json'), out)
+    if cid == 'gjirokaster':
+        gjirokaster_castle.process_city(cid, city, os.path.join(CACHE, 'osm', f'{cid}.json'), out)
     if cid == "vlore":
         coastal_vegetation.bake(Path(out))
         vlore_terrain_detail.bake(Path(out))

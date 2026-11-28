@@ -47,6 +47,10 @@ var _net_tail: NetRace = null
 var _net_tail_ticks := 0
 const NET_TAIL_MAX_TICKS := 60 * 240
 var _loading := false
+## The loading screen's ring while a scene loads; null otherwise.
+var _ring: LoadingRing = null
+## How much of the ring reading files fills before the scene is built.
+const READ_SHARE := 0.42
 var frame_ms_avg := 0.0
 var frame_ms_max := 0.0
 var _ft_acc := 0.0
@@ -127,7 +131,9 @@ func goto(name: String) -> void:
 	if fade_in != null:
 		await fade_in.finished
 	await get_tree().process_frame
-	# Read the scene and its heavy files on loader threads (75% of the ring).
+	_ring = ring
+	# Read the scene and its heavy files on loader threads (the first part of
+	# the ring; a race's staged city build fills the rest).
 	var paths := [SCENES[name]] + _warm_paths(name)
 	# The headless renderer used by the tests cannot create textures from
 	# several threads; there the files load on this thread, one per frame.
@@ -138,7 +144,7 @@ func goto(name: String) -> void:
 	else:
 		for i in paths.size():
 			ResourceLoader.load(paths[i])
-			ring.set_progress(0.75 * float(i + 1) / paths.size())
+			ring.set_progress(READ_SHARE * float(i + 1) / paths.size())
 			await get_tree().process_frame
 	while threaded:
 		var total := 0.0
@@ -150,13 +156,13 @@ func goto(name: String) -> void:
 				total += float(progress[0]) if not progress.is_empty() else 0.0
 			else:
 				total += 1.0
-		ring.set_progress(0.75 * total / paths.size())
+		ring.set_progress(READ_SHARE * total / paths.size())
 		if not waiting:
 			break
 		await get_tree().process_frame
 	# Held until the new scene has taken its own references.
 	var held := paths.map(func(p: String) -> Resource: return ResourceLoader.load_threaded_get(p) if threaded else load(p))
-	ring.set_progress(0.8)
+	ring.set_progress(READ_SHARE + 0.02)
 	await get_tree().process_frame
 	for c in _root.get_children():
 		c.queue_free()
@@ -164,14 +170,24 @@ func goto(name: String) -> void:
 	var ps := held[0] as PackedScene
 	if ps == null:
 		ps = load(SCENES[name])
-	ring.set_progress(0.85)
+	ring.set_progress(READ_SHARE + 0.04)
 	await get_tree().process_frame
 	var inst := ps.instantiate()
+	# A race builds its city a step a frame and says how far it got.
+	var staged := "staged" in inst
+	if staged:
+		inst.set("staged", true)
 	_root.add_child(inst)
 	current = name
 	held.clear()
+	if staged and not bool(inst.get("is_built")):
+		await inst.built
 	ring.set_progress(1.0)
-	await get_tree().process_frame
+	# The first frames of a new scene compile its shaders; let the ring
+	# finish over them before the cover lifts.
+	for i in 3:
+		await get_tree().process_frame
+	_ring = null
 	# The new scene is live from here; the cover fades off it without
 	# swallowing touches.
 	cover.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -182,6 +198,12 @@ func goto(name: String) -> void:
 		overlay.queue_free()
 	_loading = false
 	scene_changed.emit(name)
+
+
+## A staged scene's build progress (0..1) onto the loading ring.
+func report_build(progress: float) -> void:
+	if _ring != null:
+		_ring.set_progress(READ_SHARE + 0.04 + (1.0 - READ_SHARE - 0.04) * clampf(progress, 0.0, 1.0))
 
 
 ## The loading screen: the scene's name top left, a random fact in a card at
@@ -276,6 +298,22 @@ func _transition_overlay(name: String) -> CanvasLayer:
 	ring.name = "LoadingRing"
 	ring.size_flags_vertical = Control.SIZE_SHRINK_END
 	bottom.add_child(ring)
+	# A slim bar along the screen's foot, filled as the ring is.
+	var track := ColorRect.new()
+	track.name = "LoadingBar"
+	track.color = Color(1, 1, 1, 0.08)
+	track.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	track.offset_top = -5.0
+	track.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bg.add_child(track)
+	var fill := ColorRect.new()
+	fill.name = "LoadingBarFill"
+	fill.color = UiTheme.CYAN
+	fill.anchor_bottom = 1.0
+	fill.anchor_right = 0.0
+	fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	track.add_child(fill)
+	ring.bar_fill = fill
 	return layer
 
 

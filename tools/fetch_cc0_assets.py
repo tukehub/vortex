@@ -119,6 +119,9 @@ MANIFEST: list[dict] = [
     {"key": "old_roof", "src": "polyhaven", "id": "roof_09", "kind": "texture", "tier": 1,
      "maps": ["diff", "nor", "arm"],
      "gap": "Berat houses: weathered grey-brown tile roofs of Mangalem and Gorica."},
+    {"key": "stone_slab_roof", "src": "polyhaven", "id": "roof_slates_02", "kind": "texture", "tier": 1,
+     "maps": ["diff", "nor", "arm"],
+     "gap": "Gjirokastër houses and the castle's clock tower: the grey stone-slab roofs of the stone city."},
     # ------------------------------------------------------------------- hdris
     {"key": "sky_rain_night", "src": "polyhaven", "id": "kloppenheim_07_puresky", "kind": "hdri", "tier": 1,
      "res": "2k",

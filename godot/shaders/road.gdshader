@@ -19,6 +19,8 @@ uniform bool one_way = false;
 uniform float start_s = 0.0;
 uniform float finish_s = -1.0; // a sprint's finish line, 6 m up to it (-1: none)
 uniform vec2 stone_section = vec2(0.0); // start and length in metres
+// The setts' colour: Muradie's pale sandstone, Gjirokastër's grey limestone.
+uniform vec3 stone_tint = vec3(0.56, 0.50, 0.41);
 // Road marks (plan 3.5): zebra crossings as (s, width) along the lap, from
 // props.json "road_marks" (OSM highway=crossing nodes, or one before each
 // signalised junction where none is mapped), and procedural manholes, kerb
@@ -224,14 +226,14 @@ void fragment() {
 		rough = mix(rough, 0.55, mark);
 	}
 
-	// Pale staggered stone setts through the historic Muradie street.
+	// Staggered stone setts: the historic Muradie street, Gjirokastër's old town.
 	if (stone_section.y > 0.0) {
 		float stone_s = mod(along - stone_section.x, track_len);
 		if (stone_s < stone_section.y) {
 			vec2 slab_uv = vec2(across / 0.65 + mod(floor(stone_s / 0.38), 2.0) * 0.5, stone_s / 0.38);
 			vec2 joints = min(fract(slab_uv), 1.0 - fract(slab_uv));
 			float grout = smoothstep(0.015, 0.061, min(joints.x, joints.y));
-			vec3 slab = vec3(0.56, 0.50, 0.41) * (0.88 + hash(floor(slab_uv)) * 0.22);
+			vec3 slab = stone_tint * (0.88 + hash(floor(slab_uv)) * 0.22);
 			float blend = smoothstep(0.0, 1.4, min(stone_s, stone_section.y - stone_s));
 			col = mix(col, slab * mix(0.59, 1.0, grout), blend);
 			rough = mix(rough, 0.89, blend);

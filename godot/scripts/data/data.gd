@@ -55,9 +55,22 @@ const CITIES := [
 	{"id": "shkoder", "env": "golden", "laps": 2, "neon": "#4ee0ff", "horizon": "mountains", "hdri": "golden", "stars": 7},
 	{"id": "korce", "env": "day", "laps": 2, "neon": "#e8423f", "horizon": "mountains", "hdri": "day", "stars": 10},
 	{"id": "berat", "env": "golden", "laps": 2, "neon": "#ffb347", "horizon": "mountains", "hdri": "golden", "stars": 12},
-	{"id": "gjirokaster", "env": "rain", "laps": 2, "neon": "#3d9dff", "horizon": "mountains", "hdri": "rain", "stars": 14},
+	{"id": "gjirokaster", "env": "day", "laps": 2, "neon": "#3d9dff", "horizon": "mountains", "hdri": "day", "stars": 14},
 	{"id": "tetove", "env": "day", "laps": 2, "neon": "#ff5fc8", "horizon": "mountains", "hdri": "day", "stars": 16},
 ]
+
+## Cities with a photograph behind the car on the race page
+## (assets/backdrops/<id>.jpg, Wikimedia Commons). The photographer and the
+## licence read from "backdrop.<id>"; full credits and sources are in
+## assets/CREDITS.txt.
+const BACKDROPS := ["tirane", "vlore", "shkoder", "korce", "berat", "gjirokaster", "tetove"]
+
+
+## The city's backdrop photograph, or "" when it has none.
+func backdrop_path(id: String) -> String:
+	var path := "res://assets/backdrops/%s.jpg" % id
+	return path if id in BACKDROPS and ResourceLoader.exists(path) else ""
+
 
 # ---------------------------------------------------------------- cars
 # The cars: a chassis and how it drives. Every car is the player's from the

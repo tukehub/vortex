@@ -136,6 +136,8 @@ func _ready() -> void:
 			_test_korce(scene)
 		if city.id == "berat":
 			_test_berat(scene)
+		if city.id == "gjirokaster":
+			_test_gjirokaster(scene)
 		if city.id == "vlore":
 			# Lungomare: palms on the sea side, on dry ground and clear of the
 			# road; café terraces on the land side.
@@ -572,3 +574,65 @@ func _test_berat(scene: RaceScene) -> void:
 		castle.towers, " towers, ", castle.churches, " churches; river ", snappedf(river.wall_metres, 1.0), " m of embankment, lowest road ",
 		snappedf(lowest, 0.1), " m above the water")
 
+
+
+## Gjirokastër: the lap from the valley up to the bazaar and back, its setts,
+## the stone city's houses, the castle with its clock tower, the Bazaar Mosque,
+## Çerçiz Topulli and Zekate House; the road on the ground the whole way.
+func _test_gjirokaster(scene: RaceScene) -> void:
+	assert(scene.track.L > 3500.0 and scene.track.L < 4100.0, "the bazaar lap is about 3.8 km")
+	var low := INF
+	var high := -INF
+	var off_ground := 0.0
+	for k in range(0, scene.track.M, 2):
+		var p := scene.track.pos(k * scene.track.ds, 0.0)
+		low = minf(low, p.y)
+		high = maxf(high, p.y)
+		off_ground = maxf(off_ground, absf(p.y - scene.terrain.height_at(p.x, p.z)))
+	assert(high - low > 100.0, "the lap climbs from the valley to the bazaar (%.0f m)" % (high - low))
+	assert(off_ground < 1.5, "the road lies on the ground, not on stilts or in a trench (%.1f m)" % off_ground)
+	var section: Vector2 = scene.road.surface_mat.get_shader_parameter("stone_section")
+	assert(section.y > 900.0, "the old town is laid with setts (%.0f m)" % section.y)
+	var q := scene.quarters
+	assert(q != null and q.style == "stone" and q.houses > 450 and q.windows > 8000, "the stone city's tower houses")
+	var meshes := 0
+	for child in q.get_children():
+		var mi := child as MeshInstance3D
+		assert(mi.mesh != null and mi.material_override != null)
+		meshes += 1
+	assert(meshes == q.blocks * 5, "five materials a block")
+	var roof_tex := (q.get_child(2) as MeshInstance3D).material_override as StandardMaterial3D
+	assert(roof_tex.albedo_texture.resource_path.contains("stone_slab_roof"), "stone-slab roofs")
+	var houses: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(OldQuarter.path_for("gjirokaster")))
+	for house: Dictionary in houses.houses:
+		for p: Array in house.ring:
+			assert(scene.track.dist_to(float(p[0]), float(p[1])) > scene.track.half_w, "house %d off the road" % int(house.id))
+	var marks: Node = null
+	for child in scene.props.get_children():
+		if child is Landmarks:
+			marks = child
+	var castle := marks.get_node_or_null("castle_gjirokaster/GjirokasterCastle") as GjirokasterCastle
+	assert(castle != null, "the castle is built from its mapped walls")
+	assert(castle.towers >= 15 and castle.merlons > 250, "curtain wall and towers")
+	assert(castle.built.get("clock", 0) == 1 and castle.clock_faces == 4, "the clock tower with a face on every side")
+	assert(castle.halls >= 3, "the castle's vaulted halls and museums")
+	assert(castle.get_node_or_null("CastleFlag") != null, "the flag over the town")
+	var root := castle.get_parent() as Node3D
+	var nearest_wall := INF
+	for p: Array in JSON.parse_string(FileAccess.get_file_as_string(GjirokasterCastle.DATA_PATH)).wall:
+		var world := root.position + Vector3(float(p[0]), 0, float(p[1]))
+		nearest_wall = minf(nearest_wall, scene.track.dist_to(world.x, world.z))
+	assert(nearest_wall > scene.track.half_w + 3.0, "the walls stand clear of Rruga Muzafer Asqeri (%.1f m)" % nearest_wall)
+	assert(nearest_wall < 30.0, "the lap runs under the castle walls (%.0f m)" % nearest_wall)
+	var clock := root.transform * castle.clock_top
+	assert(scene.track.dist_to(clock.x, clock.z) < 60.0, "the clock tower stands over the road")
+	var mosque := marks.get_node_or_null("bazaar_mosque/GjirokasterHeritage") as GjirokasterHeritage
+	assert(mosque != null and mosque.domes >= 4 and mosque.minaret_top.y > 25.0, "the Bazaar Mosque, its domes and minaret")
+	var m_at := (mosque.get_parent() as Node3D).global_position
+	assert(scene.track.dist_to(m_at.x, m_at.z) > scene.track.half_w + 4.0, "the mosque stands off the road")
+	assert(scene.track.dist_to(m_at.x, m_at.z) < 30.0, "over the bazaar crossroads")
+	assert(marks.get_node_or_null("cerciz_topulli/GjirokasterHeritage/TopulliBronze") != null, "Çerçiz Topulli in his square")
+	var zekate := marks.get_node_or_null("zekate_house/GjirokasterHeritage") as GjirokasterHeritage
+	assert(zekate != null and zekate.arches >= 6 and zekate.windows >= 10, "Zekate House: its arcade and windows")
+	print("GJIROKASTER: ", snappedf(scene.track.L, 1.0), " m lap, ", snappedf(high - low, 1.0), " m climb; ", q.houses, " houses, ",
+		q.windows, " windows; castle ", castle.towers, " towers, ", castle.halls, " halls; road within ", snappedf(off_ground, 0.1), " m of the ground")

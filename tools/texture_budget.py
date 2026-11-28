@@ -25,12 +25,15 @@ FLAT = re.compile(r'^assets/(ui|powerups|fonts)/|^assets/icon(_192)?\.png$')
 # Data maps where block compression would smear the weights; lossless with
 # mipmaps keeps them exact and still cache-friendly.
 DATA = re.compile(r'^assets/cities/[^/]+/(splat|ground_macro)\.png$')
+# The race page's city photographs: full-screen 2D, never mipmapped; lossy
+# (WebP in the package) keeps each near 0.3 MB instead of megabytes of VRAM blocks.
+BACKDROP = re.compile(r'^assets/backdrops/[^/]+\.jpg$')
 # Not shipped (export_presets.cfg exclude_filter): leave as fetched.
 UNSHIPPED = re.compile(r'^assets/props/(street_bin|promenade_lamp|utility_box|bench)/'
-                       r'|^assets/cities/(gjirokaster|tetove)/')
+                       r'|^assets/cities/tetove/|^assets/backdrops/tetove\.jpg$')
 # Detail maps (normal, ARM) of the CC0 surface sets: grain and relief at a
 # few metres, never filling the screen. 512 px keeps them sharp at 720p.
-DETAIL_512 = re.compile(r'^assets/textures/((sand|promenade_paving|palm_bark|castle_wall|pole_metal|ashlar_buff|rubble_wall|clay_roof|stucco|river_pebbles|dark_timber|old_roof|square_granite|dark_granite)_(nor|arm)|marble_rock_rough)\.jpg$')
+DETAIL_512 = re.compile(r'^assets/textures/((sand|promenade_paving|palm_bark|castle_wall|pole_metal|ashlar_buff|rubble_wall|clay_roof|stucco|river_pebbles|dark_timber|old_roof|stone_slab_roof|square_granite|dark_granite)_(nor|arm)|marble_rock_rough)\.jpg$')
 # Coastal 1K atlases are sliced into mipmapped texture arrays.
 COAST_ARRAYS = re.compile(r'^assets/cities/vlore/(ground_layers\.jpg|ground_layers_pbr\.webp)$')
 # Tall bark strip: 1024 x 2048 at source, a palm trunk never needs it.
@@ -43,6 +46,8 @@ def wanted(rel: str) -> dict:
         return {}
     if DATA.search(rel):
         return {'mipmaps/generate': 'true'}
+    if BACKDROP.search(rel):
+        return {'compress/mode': '1', 'compress/lossy_quality': '0.82', 'mipmaps/generate': 'false'}
     if rel.endswith('.hdr') or rel.endswith('.exr'):
         # ASTC HDR on Android (BPTC on desktop): a quarter of raw RGBE.
         return {'compress/mode': '2'}

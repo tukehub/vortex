@@ -297,20 +297,80 @@ CITIES = {
         'name': 'Gjirokastër',
         'origin': (40.0760, 20.1395),          # old bazaar below the castle
         'near_km': 4.5, 'far_km': 24.0,
-        'half_width': 9.0,
+        'osm_radius': 3000,
+        'building_radius': 2600, 'prop_radius': 2600,
+        'half_width': 7.5,
+        # The climb and the descent keep their real 13 % grades, and the
+        # ground is banked up to the road where the profile holds it above.
+        'max_grade': 0.135,
+        'fill_terrain': True,
+        # A lap from the valley floor up to the Old Bazaar under the castle and
+        # back down: south-west down Rruga 18 Shtatori, the climb up Rruga
+        # Doktor Vasil Laboviti, east through the bazaar past the Bazaar
+        # Mosque, down Rruga Gjin Zenebishti under the castle's north walls to
+        # the SH4 roundabout, then north-west along the SH4 back to 18 Shtatori.
         'waypoints': [
-            (40.0790, 20.1418),   # Bulevardi 18 Shtatori
-            (40.0826, 20.1445),
-            (40.0836, 20.1398),
-            (40.0803, 20.1370),
-            (40.0770, 20.1380),   # climb towards the bazaar
+            (40.082331, 20.141856),   # Rruga 18 Shtatori, south-west
+            (40.079120, 20.137898),   # round the roundabout and up Rruga Doktor Vasil Laboviti
+            (40.077076, 20.137321),
+            (40.075267, 20.137403),   # up into the old town
+            (40.074010, 20.137733),   # Rruga Ismail Kadare by the Bazaar Mosque
+            (40.074056, 20.138793),   # Qafa e Pazarit, the bazaar crossroads; Rruga Gjin Bue Shpata
+            (40.074047, 20.139853),   # along the foot of the castle
+            (40.074616, 20.141267),   # Rruga Muzafer Asqeri
+            (40.075367, 20.143034),   # Rruga Pazari i Vjetër, down the cobbles
+            (40.076950, 20.145272),
+            (40.076525, 20.147510),   # Rruga Gjin Zenebishti
+            (40.077221, 20.149972),   # to the SH4 roundabout
+            (40.079328, 20.149266),   # the SH4, north-west
+            (40.082729, 20.145932),
         ],
+        # Start/finish on Rruga 18 Shtatori 160 m before the roundabout at the
+        # foot of the climb: the grid looks south-west at the castle on its ridge.
+        'finish_before': {'ll': (40.080160, 20.138192), 'metres': 160.0},
+        # The old town's setts: from the top of Doktor Vasil Laboviti through
+        # the bazaar and down Rruga Pazari i Vjetër to the asphalt of Gjin
+        # Zenebishti (track.json "setts": entry and exit on the lap).
+        'setts': [(40.077673, 20.137309), (40.077519, 20.146050)],
+        # The stone city: every mapped house on the slopes round the castle is
+        # built as a Gjirokastër tower house (old_quarters.py, style "stone").
+        'old_quarters': {
+            'old_town': [(40.077357, 20.129487), (40.077809, 20.134199), (40.077447, 20.136555), (40.077718, 20.138086),
+                         (40.077266, 20.140442), (40.077718, 20.143034), (40.078351, 20.144801), (40.078623, 20.147157),
+                         (40.077357, 20.148688), (40.074643, 20.147982), (40.072563, 20.145154), (40.069217, 20.143034),
+                         (40.067137, 20.139500), (40.067137, 20.134199), (40.070393, 20.129487)],
+        },
+        'quarter_style': 'stone',
+        # Pines and cypresses on the castle hill's slopes below the walls, and
+        # the gardens' trees between the old town's houses.
+        'woods': [
+            {'poly': [(40.0742, 20.1386), (40.0735, 20.1376), (40.0722, 20.1368), (40.0708, 20.1362), (40.0700, 20.1372),
+                      (40.0712, 20.1392), (40.0728, 20.1412), (40.0738, 20.1428), (40.0748, 20.1426), (40.0746, 20.1405)],
+             'in_quarters': True, 'every': 260.0},
+            {'poly': [(40.077357, 20.129487), (40.077809, 20.134199), (40.077447, 20.136555), (40.077718, 20.138086),
+                      (40.077266, 20.140442), (40.077718, 20.143034), (40.078351, 20.144801), (40.078623, 20.147157),
+                      (40.077357, 20.148688), (40.074643, 20.147982), (40.072563, 20.145154), (40.069217, 20.143034),
+                      (40.067137, 20.139500), (40.067137, 20.134199), (40.070393, 20.129487)],
+             'in_quarters': True, 'every': 520.0},
+        ],
+        # Built by GjirokasterCastle and GjirokasterHeritage, not as generic
+        # blocks or houses: the Bazaar Mosque, the clock tower, the castle's
+        # halls and museums, Zekate House.
+        'landmark_buildings': [179802810, 468405002, 1115516086, 468405007, 468405008, 468405010, 468405013, 240627391],
         'landmarks': [
+            # Kalaja e Gjirokastrës, from its mapped walls (gjirokaster_castle.py).
             {'id': 'castle_gjirokaster', 'll': (40.07350, 20.13950), 'yaw': 0},
-            {'id': 'stone_roofs', 'll': (40.07620, 20.13880), 'yaw': 0},
-            {'id': 'mosque', 'll': (40.07580, 20.13990), 'yaw': 0},
+            # Xhamia e Pazarit (1757) over the bazaar crossroads, turned to its
+            # mapped walls; its portico looks north-west onto Rruga Ismail Kadare.
+            {'id': 'bazaar_mosque', 'll': (40.073897, 20.138000), 'yaw': 29.0, 'clear_half': (12, 12)},
+            # Çerçiz Topulli on his plinth in the square named for him.
+            {'id': 'cerciz_topulli', 'll': (40.074743, 20.140101), 'yaw': 0, 'clear_half': (4, 4)},
+            # Zekate House on the Palorto slope, its twin towers looking
+            # north-east over the town toward the climb.
+            {'id': 'zekate_house', 'll': (40.074868, 20.132357), 'yaw': -44.0, 'clear_half': (14, 14)},
         ],
         'style': 'stone',
+        'palette': 'stone',
     },
     'shkoder': {
         'name': 'Shkodër',

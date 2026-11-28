@@ -16,7 +16,7 @@ func check(ok: bool, message: String) -> void:
 
 
 func wait_scene(want: String) -> bool:
-	for i in 60:
+	for i in 120:
 		await get_tree().process_frame
 		if Game.current == want and not Game._loading:
 			return true
@@ -89,7 +89,16 @@ func _ready() -> void:
 	ring.set_progress(0.3)
 	for i in 120:
 		ring.advance(1.0 / 60.0)
-	check(is_equal_approx(ring.target, 0.5) and absf(ring.shown - 0.5) < 0.02, "the ring eases to the progress and never runs back")
+	check(is_equal_approx(ring.target, 0.5) and ring.shown > 0.49 and ring.shown < 0.5 + 0.5 * LoadingRing.CREEP, "the ring eases to the progress and never runs back")
+	var waiting := ring.shown
+	ring.advance(1.0 / 60.0)
+	check(ring.shown > waiting, "and keeps moving while the next step takes its time")
+	var bar := ov.find_child("LoadingBarFill", true, false) as Control
+	check(bar != null and is_equal_approx(bar.anchor_right, ring.shown), "the bar along the foot follows the ring")
+	ring.set_progress(1.0)
+	for i in 120:
+		ring.advance(1.0 / 60.0)
+	check(is_equal_approx(ring.shown, 1.0) and ring.percent() == 100, "and fills when loading is done")
 	check((ov.find_child("LoadingInfo", true, false) as Label).text.contains(Data.city_name("tirane")), "it says what is loading")
 	ov.queue_free()
 

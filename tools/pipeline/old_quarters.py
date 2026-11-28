@@ -65,6 +65,32 @@ def _clean(ring):
     return out, abs(area) * 0.5
 
 
+def _trim_to_road(ring, ref, keep):
+    """The footprint with every corner closer than `keep` to the lap's
+    centreline pushed straight back to it, or None when the house stands
+    across the road or would lose more than half its floor."""
+    out, sides = [], set()
+    for x, z in ring:
+        d, i = ref.nearest(x, z)
+        if d >= keep:
+            out.append((x, z))
+            continue
+        c = ref.xz[i]
+        n = ref.nrm[i]
+        side = 1.0 if (x - c[0]) * n[0] + (z - c[1]) * n[1] >= 0.0 else -1.0
+        sides.add(side)
+        out.append((float(c[0] + n[0] * keep * side), float(c[1] + n[1] * keep * side)))
+    if len(sides) > 1:
+        return None
+    if not sides:
+        return ring
+    trimmed, area = _clean(out)
+    _, before = _clean(ring)
+    if len(trimmed) < 3 or area < 12.0 or area < 0.5 * before:
+        return None
+    return trimmed
+
+
 def quarter_polygons(cfg, osm, proj):
     polys = []
     for name, spec in cfg.items():
@@ -76,12 +102,14 @@ def quarter_polygons(cfg, osm, proj):
     return polys
 
 
-def select(osm, polys):
-    """OSM building way ids inside any quarter, with their quarter index."""
+def select(osm, polys, exclude=()):
+    """OSM building way ids inside any quarter, with their quarter index.
+    `exclude`: buildings a landmark builds instead (the city's landmark_buildings)."""
     out = {}
+    exclude = set(exclude)
     for wid, w in osm.ways.items():
         tags = w.get('tags') or {}
-        if 'building' not in tags or w['nodes'][0] != w['nodes'][-1]:
+        if 'building' not in tags or w['nodes'][0] != w['nodes'][-1] or wid in exclude:
             continue
         if (tags.get('amenity') == 'place_of_worship' or tags.get('historic') in ('ruins', 'city_gate')
                 or tags.get('building') in ('church', 'mosque', 'chapel', 'cathedral')):
@@ -98,7 +126,7 @@ def select(osm, polys):
     return out
 
 
-def bake(osm, picked, polys, terrain_sample, river=None, ref=None, hw=0.0):
+def bake(osm, picked, polys, terrain_sample, river=None, ref=None, hw=0.0, style='berat'):
     houses = []
     for wid, qi in sorted(picked.items()):
         w = osm.ways[wid]
@@ -113,6 +141,13 @@ def bake(osm, picked, polys, terrain_sample, river=None, ref=None, hw=0.0):
             continue
         # Nothing stands on the race road: test the corners and edge midpoints.
         if ref is not None:
+            if style == 'stone':
+                # Gjirokastër's streets are half the race road's width: the
+                # houses along them step back to its edge instead of going.
+                ring = _trim_to_road(ring, ref, hw + 1.6)
+                if ring is None:
+                    continue
+                arr = np.asarray(ring)
             probe = list(ring) + [((ring[i][0] + ring[(i + 1) % len(ring)][0]) * 0.5,
                                    (ring[i][1] + ring[(i + 1) % len(ring)][1]) * 0.5) for i in range(len(ring))]
             if any(ref.nearest(x, z)[0] < hw + 1.5 for x, z in probe):
@@ -140,10 +175,16 @@ def bake(osm, picked, polys, terrain_sample, river=None, ref=None, hw=0.0):
                 best, front = score, i
         seed = zlib.crc32(str(wid).encode()) & 0xffff
         levels = tags.get('building:levels')
+        top = 3 if style == 'stone' else 2
         try:
-            floors = max(1, min(2, int(float(levels)) - 1))
+            floors = max(1, min(top, int(float(levels)) - 1))
         except (TypeError, ValueError):
-            floors = 2 if (area > 70.0 and seed % 3 != 0) else 1
+            if style == 'stone':
+                # Gjirokastër's tower houses: two or three floors over the
+                # stone ground floor, the biggest the tallest.
+                floors = 3 if (area > 110.0 and seed % 3 == 0) else (2 if area > 45.0 or seed % 2 else 1)
+            else:
+                floors = 2 if (area > 70.0 and seed % 3 != 0) else 1
         houses.append({'id': wid, 'q': qi, 'ring': [[round(x, 2), round(z, 2)] for x, z in ring],
                        'lo': round(lo, 2), 'hi': round(hi, 2), 'floors': floors, 'front': front, 'seed': seed})
-    return {'quarters': [name for name, _ in polys], 'houses': houses}
+    return {'quarters': [name for name, _ in polys], 'style': style, 'houses': houses}

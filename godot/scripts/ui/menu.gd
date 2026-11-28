@@ -11,6 +11,18 @@ var garage_car: CarVisual
 var garage_pivot: Node3D
 var garage_env: Environment
 var garage_probe: ReflectionProbe
+var garage_floor: MeshInstance3D
+## The race page: the car on a turntable podium in front of a photograph
+## of the chosen city (BG_CANVAS draws the layer below the 3D garage).
+var garage_podium: Node3D
+var backdrop_layer: CanvasLayer
+var backdrop_city := ""
+var _backdrops: Array[TextureRect] = []
+var _backdrop_front := 0
+var _backdrop_cache := {}
+var _photo_credit: Label
+const BACKDROP_LAYER := -1
+const BACKDROP_FADE := 0.35
 const GARAGE_HDRI := "res://assets/hdri/sky_dusk.hdr"
 const GARAGE_SKY_ENERGY := 0.4
 const GARAGE_FLOOR_ROUGHNESS := 0.12
@@ -35,6 +47,13 @@ var _city_title: Label
 var _city_prev: Button
 var _city_next: Button
 var _city_note: Label
+## Race page car picker: the chosen car's name, arrows and how it drives.
+var _race_car_name: Label
+var _race_car_prev: Button
+var _race_car_next: Button
+var _race_car_bars := {}         # RACE_CAR_STATS key -> ProgressBar
+var _race_car_line: Label
+const RACE_CAR_STATS := ["vmax", "acc", "grip", "hp"]
 var _play: Button
 var _drv_name: LineEdit
 var _name_chip: Button
@@ -75,6 +94,7 @@ var _set_rows := {}
 func _ready() -> void:
 	Quality.apply_viewport(get_viewport())
 	_build_garage()
+	_build_backdrop()
 	_build_ui()
 	get_window().focus_exited.connect(func(): _garage_pointer = NO_POINTER)
 	# Back from a cup race, the cup is where the player was.
@@ -150,6 +170,7 @@ func _build_garage() -> void:
 	fm.metallic_specular = 0.5
 	ground.material_override = fm
 	add_child(ground)
+	garage_floor = ground
 	# One box-projected probe around the car: lights, floor and sky, never
 	# the car (it turns, and a frozen copy would turn with it).
 	garage_probe = ReflectionProbe.new()
@@ -169,6 +190,8 @@ func _build_garage() -> void:
 	garage_pivot.rotation.y = deg_to_rad(-122.0)
 	garage_pivot.position.x = 4.0
 	add_child(garage_pivot)
+	garage_podium = _podium()
+	garage_pivot.add_child(garage_podium)
 	var cam := Camera3D.new()
 	add_child(cam)
 	cam.position = Vector3(8.0, 3.3, 11.0)
@@ -177,6 +200,139 @@ func _build_garage() -> void:
 	cam.current = true
 	_garage_cam = cam
 	_set_garage_car(str(Game.race_opts.car))
+
+
+## The turntable the car stands on in front of a city photograph: a dark
+## satin disc with a lit cyan rim, turning with the car.
+func _podium() -> Node3D:
+	var root := Node3D.new()
+	root.name = "GaragePodium"
+	root.visible = false
+	var disc := MeshInstance3D.new()
+	var cyl := CylinderMesh.new()
+	cyl.top_radius = 2.85
+	cyl.bottom_radius = 2.95
+	cyl.height = 0.22
+	cyl.radial_segments = 96
+	disc.mesh = cyl
+	disc.position.y = -0.11
+	var top := StandardMaterial3D.new()
+	top.albedo_color = Color(0.025, 0.03, 0.04)
+	top.roughness = 0.3
+	top.metallic = 0.0
+	disc.material_override = top
+	disc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(disc)
+	var rim := MeshInstance3D.new()
+	var torus := TorusMesh.new()
+	torus.inner_radius = 2.87
+	torus.outer_radius = 2.94
+	torus.rings = 96
+	torus.ring_segments = 8
+	rim.mesh = torus
+	rim.position.y = -0.015
+	var glow := StandardMaterial3D.new()
+	glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	glow.albedo_color = UiTheme.CYAN
+	glow.emission_enabled = true
+	glow.emission = UiTheme.CYAN
+	glow.emission_energy_multiplier = 2.2
+	rim.material_override = glow
+	rim.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(rim)
+	return root
+
+
+## The photograph layer under the garage: two images to cross-fade between
+## and a shade that darkens the panel's side and the foot of the frame.
+func _build_backdrop() -> void:
+	backdrop_layer = CanvasLayer.new()
+	backdrop_layer.name = "CityBackdrop"
+	backdrop_layer.layer = BACKDROP_LAYER
+	backdrop_layer.visible = false
+	add_child(backdrop_layer)
+	garage_env.background_canvas_max_layer = BACKDROP_LAYER
+	_backdrops.clear()
+	for i in 2:
+		var img := TextureRect.new()
+		img.name = "Photo%d" % i
+		img.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		img.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		img.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		img.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		img.modulate.a = 0.0
+		backdrop_layer.add_child(img)
+		_backdrops.append(img)
+	for shade in [_backdrop_shade(Vector2(0.0, 0.5), Vector2(1.0, 0.5), [0.0, 0.42, 0.7], [0.78, 0.35, 0.0]),
+			_backdrop_shade(Vector2(0.5, 0.0), Vector2(0.5, 1.0), [0.0, 0.18, 0.62, 1.0], [0.35, 0.0, 0.0, 0.7])]:
+		backdrop_layer.add_child(shade)
+
+
+func _backdrop_shade(from: Vector2, to: Vector2, offsets: Array, alphas: Array) -> TextureRect:
+	var grad := Gradient.new()
+	grad.offsets = PackedFloat32Array(offsets)
+	var colors := PackedColorArray()
+	for a: float in alphas:
+		colors.append(Color(0.02, 0.03, 0.06, a))
+	grad.colors = colors
+	var tex := GradientTexture2D.new()
+	tex.gradient = grad
+	tex.fill_from = from
+	tex.fill_to = to
+	var r := TextureRect.new()
+	r.texture = tex
+	r.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	r.stretch_mode = TextureRect.STRETCH_SCALE
+	r.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return r
+
+
+## The race page shows the city's photograph behind the car on its
+## podium; every other page the garage, its sky and its floor.
+func _show_backdrop(on: bool) -> void:
+	var path := Data.backdrop_path(race_city()) if on else ""
+	on = on and not path.is_empty()
+	backdrop_layer.visible = on
+	garage_env.background_mode = Environment.BG_CANVAS if on else Environment.BG_SKY
+	garage_env.fog_enabled = not on
+	garage_floor.visible = not on
+	garage_podium.visible = on
+	if _photo_credit != null:
+		_photo_credit.visible = on
+	if on:
+		_set_backdrop(race_city())
+	else:
+		backdrop_city = ""
+
+
+## Cross-fades the backdrop to city `id`'s photograph.
+func _set_backdrop(id: String) -> void:
+	if id == backdrop_city:
+		return
+	var path := Data.backdrop_path(id)
+	if path.is_empty():
+		return
+	if not _backdrop_cache.has(id):
+		_backdrop_cache[id] = load(path)
+	var first := backdrop_city.is_empty()
+	backdrop_city = id
+	var back := _backdrops[1 - _backdrop_front]
+	var front := _backdrops[_backdrop_front]
+	back.texture = _backdrop_cache[id]
+	# Over the old photograph, under the shades.
+	backdrop_layer.move_child(back, 1)
+	_backdrop_front = 1 - _backdrop_front
+	if first or not is_inside_tree():
+		back.modulate.a = 1.0
+		front.modulate.a = 0.0
+	else:
+		back.modulate.a = 0.0
+		var tw := create_tween().set_parallel(true)
+		tw.tween_property(back, "modulate:a", 1.0, BACKDROP_FADE)
+		tw.tween_property(front, "modulate:a", 0.0, BACKDROP_FADE)
+	if _photo_credit != null:
+		_photo_credit.text = Data.t("menu.photo_credit", Data.t("backdrop.%s" % id))
 
 
 ## The garage car in paint `id`, on the chosen (or tried) car.
@@ -214,6 +370,7 @@ func _process(dt: float) -> void:
 	Quality.set_idle_paced(_idle_t > IDLE_AFTER and _garage_pointer == NO_POINTER and Game.net == null)
 	_poll_lobby()
 	garage_pivot.position.x = move_toward(garage_pivot.position.x, _car_x, dt * 6.0)
+	garage_pivot.position.y = move_toward(garage_pivot.position.y, _car_y, dt * 3.0)
 	if _garage_cam != null:
 		_garage_cam.fov = move_toward(_garage_cam.fov, float(CAR_FOV.get(page, CAR_FOV_DEFAULT)), dt * 30.0)
 	if not _garage_inspected and _garage_pointer == NO_POINTER:
@@ -292,11 +449,14 @@ func show_page(name: String) -> void:
 		_refresh_cup()
 	if name in ["title", "race"]:
 		_refresh_city()
+	if name == "race":
+		_refresh_race_car()
 	if name == "title":
 		_refresh_title()
 	if name == "online":
 		_refresh_lobby()
 	_place_car(name)
+	_show_backdrop(name == "race")
 	if name == "car":
 		_refresh_car()
 	elif not _preview.is_empty():
@@ -307,9 +467,12 @@ func show_page(name: String) -> void:
 
 ## Where the garage car stands for each page: centre stage on the title,
 ## to the right of the panels elsewhere.
-const CAR_X := {"title": 0.6, "online": 1.3}
+const CAR_X := {"title": 0.6, "online": 1.3, "race": 4.5}
 const CAR_X_DEFAULT := 4.0
 var _car_x := CAR_X_DEFAULT
+## On the race page the car rides higher on its podium, clear of its card.
+const CAR_Y := {"race": 0.35}
+var _car_y := 0.0
 ## The title frames the car closer than the pages with panels.
 const CAR_FOV := {"title": 30.0}
 const CAR_FOV_DEFAULT := 38.0
@@ -318,6 +481,7 @@ var _garage_cam: Camera3D
 
 func _place_car(name: String) -> void:
 	_car_x = float(CAR_X.get(name, CAR_X_DEFAULT))
+	_car_y = float(CAR_Y.get(name, 0.0))
 
 
 func _page(shade_a: float) -> Control:
@@ -703,7 +867,110 @@ func _page_race() -> Control:
 		Game.race_opts.event = ""
 		Game.start_race())
 	row.add_child(play)
+	c.add_child(_race_car_card())
+	_photo_credit = UiTheme.label("", 15, Color(1, 1, 1, 0.62), false, HORIZONTAL_ALIGNMENT_RIGHT)
+	_photo_credit.name = "PhotoCredit"
+	_photo_credit.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	_photo_credit.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_photo_credit.offset_right = -30
+	_photo_credit.offset_top = 22
+	_photo_credit.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.6))
+	_photo_credit.add_theme_constant_override("outline_size", 3)
+	c.add_child(_photo_credit)
 	return c
+
+
+## The car the race starts with, in the corner under it: arrows step through
+## every car (all open from the start), four slim bars say how it drives.
+func _race_car_card() -> PanelContainer:
+	var card := PanelContainer.new()
+	card.name = "RaceCarPicker"
+	card.add_theme_stylebox_override("panel", UiTheme.flat(Color(0.025, 0.055, 0.09, 0.84), Color(1, 1, 1, 0.16), 20))
+	card.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+	card.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	card.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	card.offset_right = -28
+	card.offset_bottom = -24
+	card.custom_minimum_size = Vector2(430, 0)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 4)
+	card.add_child(v)
+	var head := HBoxContainer.new()
+	v.add_child(head)
+	var eyebrow := _eyebrow(Data.t("garage.tab.model"))
+	eyebrow.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(eyebrow)
+	_race_car_line = UiTheme.label("", 18, UiTheme.MUTED, false, HORIZONTAL_ALIGNMENT_RIGHT)
+	_race_car_line.name = "RaceCarLine"
+	head.add_child(_race_car_line)
+	var pick := HBoxContainer.new()
+	pick.add_theme_constant_override("separation", 8)
+	v.add_child(pick)
+	_race_car_prev = UiTheme.button("‹")
+	_race_car_prev.name = "RaceCarPrev"
+	_race_car_prev.custom_minimum_size = Vector2(54, 54)
+	_race_car_prev.add_theme_font_size_override("font_size", 32)
+	_race_car_prev.pressed.connect(func(): step_car(-1))
+	pick.add_child(_race_car_prev)
+	_race_car_name = UiTheme.headline("", 32, UiTheme.TEXT, HORIZONTAL_ALIGNMENT_CENTER)
+	_race_car_name.name = "RaceCarName"
+	_race_car_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_race_car_name.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_race_car_name.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	pick.add_child(_race_car_name)
+	_race_car_next = UiTheme.button("›")
+	_race_car_next.name = "RaceCarNext"
+	_race_car_next.custom_minimum_size = Vector2(54, 54)
+	_race_car_next.add_theme_font_size_override("font_size", 32)
+	_race_car_next.pressed.connect(func(): step_car(1))
+	pick.add_child(_race_car_next)
+	var stats := HBoxContainer.new()
+	stats.name = "RaceCarStats"
+	stats.add_theme_constant_override("separation", 10)
+	v.add_child(stats)
+	_race_car_bars.clear()
+	for stat: String in RACE_CAR_STATS:
+		var cell := VBoxContainer.new()
+		cell.add_theme_constant_override("separation", 2)
+		cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		cell.add_child(UiTheme.label(Data.t("garage.stat.%s" % stat), 14, UiTheme.MUTED))
+		var bar := ProgressBar.new()
+		bar.name = "RaceStat_" + stat
+		bar.min_value = 0.0
+		bar.max_value = 1.0
+		bar.step = 0.0
+		bar.show_percentage = false
+		bar.custom_minimum_size = Vector2(80, 7)
+		bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		bar.add_theme_stylebox_override("background", UiTheme.flat(Color(1, 1, 1, 0.1), Color(0, 0, 0, 0), 4, 0))
+		bar.add_theme_stylebox_override("fill", UiTheme.flat(UiTheme.CYAN, UiTheme.CYAN, 4, 0))
+		cell.add_child(bar)
+		stats.add_child(cell)
+		_race_car_bars[stat] = bar
+	return card
+
+
+## Steps the race page's car through every car and keeps the choice, as the
+## garage's Makina tab does.
+func step_car(direction: int) -> void:
+	Sfx.ui_click()
+	var ids: Array = Data.MODELS.map(func(m: Dictionary) -> String: return str(m.id))
+	var i := ids.find(Data.model_id(str(Game.race_opts.model)))
+	_preview = {}
+	_choose("model", str(ids[posmod(i + direction, ids.size())]))
+	_set_garage_car(garage_choice("paint"))
+	_refresh_race_car()
+
+
+func _refresh_race_car() -> void:
+	if _race_car_name == null:
+		return
+	var id := Data.model_id(str(Game.race_opts.model))
+	var ids: Array = Data.MODELS.map(func(m: Dictionary) -> String: return str(m.id))
+	_race_car_name.text = Data.model_name(id).to_upper()
+	for stat: String in _race_car_bars:
+		(_race_car_bars[stat] as ProgressBar).value = Data.model_stat(id, stat)
+	_race_car_line.text = Data.t("race_car.line", [roundi(float(Data.model(id).vmax) * 3.6), ids.find(id) + 1, ids.size()])
 
 
 # ------------------------------------------------------------------ online lobby
@@ -1086,6 +1353,8 @@ func _refresh_city() -> void:
 	var city := race_city()
 	var open := race_city_open()
 	_city_title.text = Data.city_name(city)
+	if page == "race" and backdrop_layer != null and backdrop_layer.visible:
+		_set_backdrop(city)
 	var cities := _selectable_cities()
 	_city_prev.disabled = cities.size() < 2
 	_city_next.disabled = cities.size() < 2
