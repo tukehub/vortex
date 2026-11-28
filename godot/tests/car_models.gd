@@ -170,6 +170,37 @@ func _ready() -> void:
 	check(Game.race_opts.car == "uragani" and Game.race_opts.model == "gepard" and menu.garage_car.def.model == "gepard" and menu.garage_car.def.id == "uragani", "a new paint keeps the car")
 	menu._model_btns.sprint.pressed.emit()
 	check(menu.garage_car.model.scene_file_path == VehicleRig.HATCH.model_path and menu.garage_car.def.id == "uragani", "and a new car keeps the paint")
+
+	# The race page: the car is changed where the city is chosen, in front of
+	# a photograph of that city, on a podium instead of the garage floor.
+	menu.show_page("race")
+	var picker := menu.pages.race.find_child("RaceCarPicker", true, false) as Control
+	check(picker != null and picker.is_visible_in_tree(), "the race page has a car picker")
+	check(menu._race_car_name.text == Data.model_name("sprint").to_upper(), "it shows the chosen car")
+	menu._race_car_next.pressed.emit()
+	check(Game.race_opts.model == "kombi" and Settings.model_id == "kombi" and menu.garage_car.def.model == "kombi", "the arrows step to the next car and keep it")
+	check(menu._race_car_name.text == Data.model_name("kombi").to_upper() and is_equal_approx(menu._race_car_bars.hp.value, 1.0), "with its name and bars")
+	check(menu.garage_car.def.id == "uragani", "in the chosen paint")
+	for i in Data.MODELS.size():
+		menu._race_car_prev.pressed.emit()
+	check(Game.race_opts.model == "kombi", "and they wrap round every car")
+	menu.show_page("car")
+	check(menu._model_btns.kombi.button_pressed, "the garage agrees")
+	menu.show_page("race")
+	Game.race_opts.mode = "race"
+	Game.race_opts.city = "tirane"
+	menu._refresh_city()
+	check(menu.backdrop_layer.visible and menu.backdrop_city == "tirane", "Tirana's photograph stands behind the car")
+	check(menu.garage_env.background_mode == Environment.BG_CANVAS and menu.backdrop_layer.layer <= menu.garage_env.background_canvas_max_layer, "drawn as the garage's background")
+	check(not menu.garage_floor.visible and menu.garage_podium.visible, "the car turns on its podium, not the garage floor")
+	check((menu.pages.race.find_child("PhotoCredit", true, false) as Label).text.contains("Diego Delso"), "the photographer is credited")
+	for city: String in Data.available_cities():
+		check(not Data.backdrop_path(city).is_empty() and Data.has_text("backdrop.%s" % city), "%s has a photograph and its credit" % city)
+	menu.step_city(1)
+	check(menu.backdrop_city == menu.race_city() and menu.backdrop_city != "tirane", "the next city brings its own")
+	menu.show_page("title")
+	check(not menu.backdrop_layer.visible and menu.garage_env.background_mode == Environment.BG_SKY and menu.garage_floor.visible and not menu.garage_podium.visible, "the garage is back everywhere else")
+	Game.race_opts.city = "tirane"
 	menu.queue_free()
 	Game.race_opts.car = saved[0]
 	Game.race_opts.model = saved[1]

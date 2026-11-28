@@ -42,6 +42,8 @@ var _terrain: Terrain
 var _stone: SurfaceTool
 var _roof: SurfaceTool
 var flag_top := Vector3.ZERO
+## Height of the curtain wall's walk over the ground (Gjirokastër's are higher).
+var wall_rise := 8.6
 ## Counts for tests: merlons and arrow slits on the curtain wall, parts built.
 var merlons := 0
 var slits := 0
@@ -221,7 +223,7 @@ func _curtain_wall(outline: PackedVector2Array) -> void:
 	for i in n:
 		g_out.append(_ground(ring[i]))
 		g_in.append(_ground(ring[i] + inward[i] * WALL_THICK))
-		walk.append(maxf(g_out[i], g_in[i]) + 8.6 + 1.6 * _wave(s, 0.4))
+		walk.append(maxf(g_out[i], g_in[i]) + wall_rise + 1.6 * _wave(s, 0.4))
 		s += ring[i].distance_to(ring[(i + 1) % n])
 	var along := 0.0
 	var next_merlon := 0.0

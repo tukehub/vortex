@@ -7,7 +7,8 @@ func check(ok: bool, message: String) -> void:
 		push_error("CHECK FAILED: " + message)
 
 func wait_scene(want: String) -> bool:
-	for i in 30:
+	# A race builds its city a step a frame behind the loading screen.
+	for i in 120:
 		await get_tree().process_frame
 		if Game.current == want and not Game._loading:
 			return true

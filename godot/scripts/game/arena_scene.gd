@@ -55,9 +55,19 @@ var _kick_v := Vector2.ZERO
 var _snd_t := {}
 
 
+## Set by Game.goto before the scene enters the tree: build the square a step
+## a frame so the loading screen keeps moving (RaceScene does the same).
+var staged := false
+var is_built := false
+signal built
+
+
 func _ready() -> void:
 	city_id = Data.points_city(str(Game.race_opts.city))
-	_build_world()
+	if staged:
+		set_process(false)
+		set_process_unhandled_input(false)
+	await _build_world()
 	var seed_value := randi() % 100000
 	var minutes := float(Game.race_opts.get("points_minutes", 2))
 	for a in Game.launch_options():
@@ -98,6 +108,18 @@ func _ready() -> void:
 	cam.current = true
 	_build_ui()
 	_follow_camera(0.0)
+	set_process(true)
+	set_process_unhandled_input(true)
+	is_built = true
+	built.emit()
+
+
+## A staged build's step: report how far it got and let a frame draw.
+func _stage(progress: float) -> void:
+	if not staged:
+		return
+	Game.report_build(progress)
+	await get_tree().process_frame
 
 
 # ------------------------------------------------------------------ world
@@ -200,6 +222,7 @@ func _build_world() -> void:
 	bank.material_override = paving
 	add_child(bank)
 	add_child(_wall_mesh())
+	await _stage(0.35)
 	# The island in the middle carries the statue.
 	var island := MeshInstance3D.new()
 	var drum := CylinderMesh.new()
@@ -240,10 +263,12 @@ func _build_world() -> void:
 		add_child(statue)
 	else:
 		_build_skanderbeg(stone)
+	await _stage(0.65)
 	var surroundings := ArenaSurroundings.new()
 	surroundings.name = "Surroundings"
 	add_child(surroundings)
 	surroundings.build(Arena.HALF_X, Arena.HALF_Z, city_id)
+	await _stage(0.9)
 
 
 func _build_skanderbeg(stone: StandardMaterial3D) -> void:

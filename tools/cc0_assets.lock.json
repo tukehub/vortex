@@ -593,5 +593,35 @@
         "bytes": 718960
       }
     ]
+  },
+  "stone_slab_roof": {
+    "source": "polyhaven",
+    "id": "roof_slates_02",
+    "name": "Roof Slates 02",
+    "authors": [
+      "Rob Tuytel"
+    ],
+    "licence": "CC0-1.0",
+    "page": "https://polyhaven.com/a/roof_slates_02",
+    "files": [
+      {
+        "path": "godot/assets/textures/stone_slab_roof_diff.jpg",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/roof_slates_02/roof_slates_02_diff_1k.jpg",
+        "md5": "d7683ac63f6d46159790186f2e19919f",
+        "bytes": 515626
+      },
+      {
+        "path": "godot/assets/textures/stone_slab_roof_nor.jpg",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/roof_slates_02/roof_slates_02_nor_gl_1k.jpg",
+        "md5": "e661093ac3305df7de9159ad07ef5f75",
+        "bytes": 763206
+      },
+      {
+        "path": "godot/assets/textures/stone_slab_roof_arm.jpg",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/roof_slates_02/roof_slates_02_arm_1k.jpg",
+        "md5": "2727e9ad576a3d22c90a6936346161c0",
+        "bytes": 224234
+      }
+    ]
   }
 }

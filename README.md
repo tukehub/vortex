@@ -1,18 +1,21 @@
 # Vortex
 
-Vortex is an Android arcade combat racer set on real Albanian streets. Drift through Tirana, race along the Vlorë waterfront, loop central Shkodër, race past Korçë's cathedral, follow the Osum under Berat's thousand windows, or battle for points around either city’s central monument. The native game uses Godot 4.4.1 and GDScript, with the Mobile renderer on phones and Forward+ on desktop.
+Vortex is an Android arcade combat racer set on real Albanian streets. Drift through Tirana, race along the Vlorë waterfront, loop central Shkodër, race past Korçë's cathedral, follow the Osum under Berat's thousand windows, climb Gjirokastër's cobbles to the bazaar under its castle, or battle for points around either city’s central monument. The native game uses Godot 4.4.1 and GDScript, with the Mobile renderer on phones and Forward+ on desktop.
 
 [Download the Android APK](https://github.com/tukehub/rruga-e-kombit/releases/latest/download/rruga-e-kombit.apk)
 
 ## Play
 
-- **Tirana Cup.** Learn the controls in the tutorial, then earn stars from race finishes and event goals. Four stars unlock Vlorë, seven unlock Shkodër, ten unlock Korçë and twelve unlock Berat. Every car is open in the garage (**Garazhi → Makina**), each with its own top speed, acceleration, grip, armour and weight: the balanced GT, the light Sprint, the heavy Kombi and the Gepard race car, fastest of all but the easiest to wreck. Race fans buy cosmetic paints, rims and liveries that fit every car. [Cars and specs](docs/vehicle-rigs.md#the-cars)
+- **Tirana Cup.** Learn the controls in the tutorial, then earn stars from race finishes and event goals. Four stars unlock Vlorë, seven unlock Shkodër, ten unlock Korçë, twelve unlock Berat and fourteen unlock Gjirokastër. Every car is open, in the garage (**Garazhi → Makina**) and on the free-race page beside the city picker, each with its own top speed, acceleration, grip, armour and weight: the balanced GT, the light Sprint, the heavy Kombi and the Gepard race car, fastest of all but the easiest to wreck. Race fans buy cosmetic paints, rims and liveries that fit every car. [Cars and specs](docs/vehicle-rigs.md#the-cars)
 - **Vlorë.** A 9.3 km out-and-back sprint on one wide road, starting and finishing side by side at Sheshi i Flamurit: the two one-way carriageways run side by side with nothing between them, and a rounded 10 cm median you can drive over runs down Lungomare. It runs from Sheshi i Flamurit down Bulevardi Ismail Qemali past the Muradie Mosque and Kuzum Baba (its Bektashi temple on the summit, the green-domed tomb on the brow), past Flamurtari stadium, round the Sheshi Pavarsia island and down Lungomare, through the Uji i Ftohtë tunnel and back up Dhimitër Konomi. At Rrapi, where Konomi meets the shore road, the carriageways part round an island with a lion fountain. The great flag on Sheshi i Flamurit flies the official eagle, and paragliders circle over Lungomare. The run returns the same way to the finish beside the start; pickups lie across both carriageways. [The out-and-back road and the sea](docs/vlore-out-and-back.md) · [Kuzum Baba and the line](docs/vlore-kuzum-baba.md) · [The Muradie boulevard and Sheshi i Flamurit](docs/vlore-boulevard.md)
 - **Shkodër.** A 7.7 km loop from the centre round Rozafa's hill, on Tirana's road, facades and street trees. It starts on Rruga Teuta, 100 m before Sheshi Demokracia and Teatri Migjeni, runs south-west down Rruga Studenti, Bulevardi Zogu I, Rruga Mbreti Gent and Rruga Pazarit to the roundabout at the castle's foot by the Buna bridge, along Rruga Bexhene under the south walls beside the Drin, over the castle saddle and up Rruga 9 Nuset and Rruga e Terzive, then east along Bulevardi Mehmet Pashë Plaku to Sheshi Perash and back north up Rruga Edith Durham, Bulevardi Skënderbeu and Rruga Teuta past the Ebu Bekr mosque.
 - **Korçë.** A 3.1 km loop through the centre. It starts on Bulevardi Republika, 100 m before the cathedral square, and runs past Mësonjëtorja, the first Albanian school (1887), and the Resurrection Cathedral with its twin bell towers and tiled domes. It rounds the roundabout onto Bulevardi Fan Noli, runs north-west past the Old Bazaar, along Rruga Edit Durham and Sheshi i Teatrit by the Çajupi theatre, up Rruga Midhi Kostani, briefly along Rruga Teli Samsuri, then back by Rruga 1 Maji and Rruga Raqi Qirinxhi to Republika. [The cathedral, Mësonjëtorja and the loop](docs/korce.md)
 - **Berat.** An 8.9 km lap with the Osum alongside it the whole way. It starts in Gorica, 120 m before the Gorica bridge, with Mangalem's stacked white houses and the castle walls across the river. It runs west under Gorica, over the SH74 bridge, east along Rruga Antipatrea beneath Mangalem, south-east down Rruga Shëtitorja Osumi to Ura e Bilçës, and back up the riverside road of the left bank. [The river, the houses of a thousand windows and the castle](docs/berat.md)
+- **Gjirokastër.** A 3.8 km lap that climbs 118 m from the valley to the Old Bazaar and back. It starts on Rruga 18 Shtatori, climbs Rruga Doktor Vasil Laboviti at up to 13 % between the stone tower houses, passes the Bazaar Mosque at the crossroads and runs along the foot of the castle walls under the clock tower. It then drops down the cobbles of Rruga Pazari i Vjetër and Gjin Zenebishti to the SH4 and returns along it. Its 555 tower houses have whitewashed top floors under stone-slab roofs. [The stone city, the bazaar and the castle](docs/gjirokaster.md)
 - **Points mode.** Choose **Mënyra → Pikë**, then pick Tirana’s Skanderbeg Square or Vlorë’s Sheshi i Flamurit. Score with rams and weapons in a two- or three-minute round. [See the Independence Monument in the Vlorë arena](docs/images/vlore-pike.webp)
 - **Same-Wi-Fi multiplayer.** One player hosts from **Online** and shares the displayed IP address. Friends join directly, and the host can fill the remaining grid slots with bots. Tap a stored item to select it or tap the active slot to cycle. Selection and firing use the same synchronized input stream on every phone.
+
+The free-race page shows the chosen city's photograph behind the car, which turns on a podium. The loading screen's ring and bar keep moving while a city builds, a step a frame. [Race page and loading](docs/race-page.md)
 
 Choose touch or tilt steering in **Cilësimet**. **GJUAJ** fires forward and **PRAPA** fires backward. [Mobile controls](docs/mobile-controls.md) · [Combat and recovery](docs/combat-recovery.md)
 
@@ -33,6 +36,8 @@ godot --headless --path godot res://tests/online_flow.tscn
 godot --path godot --rendering-method mobile res://tests/vlore_landmarks_visual.tscn
 SHOTS=$PWD godot --path godot --rendering-method mobile res://tests/korce_landmarks_visual.tscn
 SHOTS=$PWD godot --path godot --rendering-method mobile res://tests/berat_visual.tscn
+SHOTS=$PWD godot --path godot --rendering-method mobile res://tests/gjirokaster_visual.tscn
+SHOTS=$PWD godot --path godot --rendering-method mobile res://tests/menu_backdrop_visual.tscn
 ```
 
 Keep simulation code in `godot/scripts/sim/` deterministic and node-free. Drive visuals from simulation events, use `Quality.p` for render budgets, and add player-facing strings to `strings_sq.gd`. Include regression coverage in `godot/tests/` and migrations for saved-data changes.
@@ -58,7 +63,7 @@ Build a benchmark APK with `--profile-seconds 60 --quality medium` and read its 
 
 ## City data and credits
 
-The APK includes Tirana, Vlorë, Shkodër, Korçë and Berat. The repository also carries datasets for Gjirokastër and Tetovë. Rebuild an individual city from OpenStreetMap streets, street furniture and Copernicus elevation with network access.
+The APK includes Tirana, Vlorë, Shkodër, Korçë, Berat and Gjirokastër. The repository also carries a dataset for Tetovë. Rebuild an individual city from OpenStreetMap streets, street furniture and Copernicus elevation with network access.
 
 ```sh
 python3 -m pip install -r tools/pipeline/requirements.txt
@@ -66,7 +71,7 @@ python3 tools/pipeline/build_all.py vlore
 python3 -m unittest discover -s tools/pipeline
 ```
 
-Raw downloads go to `tools/cache/` and processed cities to `godot/assets/cities/`. The GT uses *Car Concept* © 2024 Darmstadt Graphics Group GmbH and Eric Chadwick (CC BY 4.0); the Gepard uses *Generic Supercar "Cheetah"* by mk2design (CC BY 4.0). [Asset credits](godot/assets/CREDITS.txt) · [Architecture and licensing](docs/PLAN.md)
+Raw downloads go to `tools/cache/` and processed cities to `godot/assets/cities/`. The GT uses *Car Concept* © 2024 Darmstadt Graphics Group GmbH and Eric Chadwick (CC BY 4.0); the Gepard uses *Generic Supercar "Cheetah"* by mk2design (CC BY 4.0). The race page's city photographs come from Wikimedia Commons under CC BY-SA and CC0 (`python3 tools/build_city_backdrops.py`). [Asset credits](godot/assets/CREDITS.txt) · [Architecture and licensing](docs/PLAN.md)
 
 ## Changes to be made
 
