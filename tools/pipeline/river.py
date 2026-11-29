@@ -72,12 +72,31 @@ class River:
         n = int(nm['n'])
         limit = (n - 1) * self.cell * 0.5 - 250.0
         best = []
-        for w in osm.ways.values():
-            tags = w.get('tags') or {}
-            if tags.get('waterway') == 'river' and tags.get('name') == cfg['way_name']:
-                coords = osm.coords(w)
-                if len(coords) > len(best):
-                    best = coords
+        name = cfg['way_name']
+        parts = [list(w['nodes']) for w in osm.ways.values()
+                 if (w.get('tags') or {}).get('waterway') == 'river'
+                 and name in ((w.get('tags') or {}).get('name'), (w.get('tags') or {}).get('name:sq'))]
+        # A river mapped in several ways (the Pena above and below Charshija
+        # Bridge in Tetovë) is chained end to start into one centreline.
+        chains = []
+        for part in parts:
+            chains.append(part)
+        joined = True
+        while joined and len(chains) > 1:
+            joined = False
+            for a in range(len(chains)):
+                for b in range(len(chains)):
+                    if a != b and chains[a][-1] == chains[b][0]:
+                        chains[a] = chains[a] + chains[b][1:]
+                        del chains[b]
+                        joined = True
+                        break
+                if joined:
+                    break
+        for chain in chains:
+            coords = osm.coords({'nodes': chain})
+            if len(coords) > len(best):
+                best = coords
         if len(best) < 2:
             raise RuntimeError(f"no river way named {cfg['way_name']}")
         pts = np.asarray(best, float)

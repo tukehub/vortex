@@ -37,6 +37,7 @@ from river import River  # noqa: E402
 import old_quarters  # noqa: E402
 import berat_castle
 import gjirokaster_castle  # noqa: E402
+import tetove_heritage  # noqa: E402
 import vlore_boulevard  # noqa: E402
 import vlore_infill  # noqa: E402
 import finish_line  # noqa: E402
@@ -370,6 +371,8 @@ def route_out_and_back(graph, city, proj, hw):
         off = np.maximum(off, offset + (radius - offset) * bulge)
     outbound = shared + right * off[:, None]
     back = (shared - right * off[:, None])[::-1]
+    if 'return_via' in spec:
+        back = _return_via(back, spec['return_via'], proj, near_centre, near_radius, -right[0])
     # Near end: anticlockwise round the island from the return into the outbound leg.
     t0, r0 = tangent[0], right[0]
     theta = np.linspace(0.0, np.pi, 24)[1:-1]
@@ -389,6 +392,19 @@ def route_out_and_back(graph, city, proj, hw):
         f'loop {np.sum(np.linalg.norm(np.diff(loop, axis=0), axis=1)):.0f} m, offset {offset} m, '
         f'merge turn radius {join["radius"]:.0f} m, clearance {join["clearance"]:.1f} m, cut {join["cut"]:.0f} m')
     return np.vstack([outbound, loop, back, arc])
+
+
+def _return_via(back, via, proj, centre, radius, east):
+    """The return leaves the shared road at `via['from']` and comes home by
+    its own streets (`via['path']`, lat/lon, followed as given) to the
+    near roundabout, which it joins on the side opposite the outbound
+    (centre + `east` * radius), where the turn round the island begins."""
+    leave = np.asarray(proj.to_xz(*via['from']), float)
+    k = int(np.argmin(np.linalg.norm(back - leave, axis=1)))
+    path = np.asarray([proj.to_xz(*ll) for ll in via['path']], float)
+    end = centre + east * radius
+    tail = _resample_open(np.vstack([back[k], path, end]), SAMPLE)
+    return np.vstack([back[:k], tail])
 
 
 def check_carriageways_apart(dense, hw, gap=0.5):
@@ -1667,7 +1683,9 @@ def build(cid, route_only=False):
     if cid == 'tirane':
         pts = place_tirana_finish(pts, city, proj)
     elif 'sprint' in city:
-        pts, sprint = finish_line.place_sprint(pts, np.asarray(proj.to_xz(*city['sprint']['ll']), float))
+        fin = city['sprint'].get('finish_ll')
+        pts, sprint = finish_line.place_sprint(pts, np.asarray(proj.to_xz(*city['sprint']['ll']), float),
+                                               None if fin is None else np.asarray(proj.to_xz(*fin), float))
         log(f'  sprint {sprint}')
     elif 'finish_before' in city:
         spec = city['finish_before']
@@ -1764,6 +1782,8 @@ def build(cid, route_only=False):
         berat_castle.process_city(cid, city, os.path.join(CACHE, 'osm', f'{cid}.json'), out)
     if cid == 'gjirokaster':
         gjirokaster_castle.process_city(cid, city, os.path.join(CACHE, 'osm', f'{cid}.json'), out)
+    if cid == 'tetove':
+        tetove_heritage.process_city(cid, city, os.path.join(CACHE, 'osm', f'{cid}.json'), out)
     if cid == "vlore":
         coastal_vegetation.bake(Path(out))
         vlore_terrain_detail.bake(Path(out))

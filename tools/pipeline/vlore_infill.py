@@ -20,6 +20,7 @@ import math
 from pathlib import Path
 
 import numpy as np
+from scipy.spatial import cKDTree
 
 from common import Proj
 from landmark_anchors import terrain_sampler
@@ -82,6 +83,16 @@ def bake(out_dir, city, seed=1912):
             _raster(grid, _glb_triangles(path), x0, z0, CELL, value)
     road = (grid & ROAD) > 0
     blocked = _dilate(road, 3) | _dilate((grid & BUILDING) > 0, 3)
+    # The whole race line, the hidden turn across Sheshi i Flamurit too: it
+    # has no road mesh, but the grid stands on its last metres.
+    clear = float(track.get('hw', 8.0)) + SETBACK + 4.0
+    pts = np.asarray(track['pts'], float)[:, [0, 2]]
+    dense = np.concatenate([pts[i] + (pts[(i + 1) % len(pts)] - pts[i]) * np.linspace(0.0, 1.0, 6, endpoint=False)[:, None]
+                            for i in range(len(pts))])
+    gz, gx = np.mgrid[0:h, 0:wd]
+    centres = np.c_[x0 + (gx.ravel() + 0.5) * CELL, z0 + (gz.ravel() + 0.5) * CELL]
+    near = cKDTree(dense).query(centres, distance_upper_bound=clear)[0] < clear
+    blocked |= near.reshape(h, wd)
     # Landmark plots, and the quarter outside the strip west of the boulevard.
     props = json.loads((out_dir / 'props.json').read_text())
     halves = {lm['id']: lm['clear_half'] for lm in city.get('landmarks', ()) if 'clear_half' in lm}

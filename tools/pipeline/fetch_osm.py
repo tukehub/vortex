@@ -37,6 +37,8 @@ def query(cid):
   way["waterway"~"^(river|stream|canal)$"]({bb});
   way["barrier"="city_wall"]({bb});
   way["historic"~"^(city_gate|castle|ruins)$"]({bb});
+  way["barrier"="wall"]["religion"]({bb});
+  way["amenity"="place_of_worship"]["religion"]({bb});
   way["railway"="rail"]({bb});
   node["natural"="tree"]({bb});
   node["highway"="street_lamp"]({bb});

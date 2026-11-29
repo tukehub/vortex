@@ -481,8 +481,8 @@ const T := {
 	"city.korce.blurb": "Katedralja, Mësonjëtorja dhe serenata nën dritare. Kthesat i mëson shpejt.",
 	"city.korce.landmarks": ["Katedralja Ngjallja e Krishtit", "Mësonjëtorja e Parë Shqipe", "Luftëtari Kombëtar", "Pazari i Vjetër"],
 	"city.tetove.region": "Maqedoni e Veriut",
-	"city.tetove.blurb": "Xhamia e Larme, Sharri me borë dhe kthesa që s’mbarojnë.",
-	"city.tetove.landmarks": ["Xhamia e Larme", "Mali Sharr"],
+	"city.tetove.blurb": "Ura mbi Shkumbin te Xhamia e Larme, Teqeja e Arabatit dhe kthimi nëpër Çarshi nën Sharr.",
+	"city.tetove.landmarks": ["Xhamia e Larme", "Hamami i Beut", "Teqeja e Arabati Babës", "Kalaja e Tetovës", "Çarshia", "Mali Sharr"],
 	"tips": [
 		"Në Tiranë, drita e verdhë do të thotë: shtype më fort.",
 		"Gropat janë falas. Amortizatorët jo.",
