@@ -116,6 +116,17 @@ CITIES = {
                 (40.4321612, 19.4944346),  # Murat Tërbaçi on the waterfront
                 (40.4308271, 19.493864),   # Murat Tërbaçi, where the return merges
             ],
+            # Home through Muradie: off the boulevard past the Muradie Mosque,
+            # up Rruga Ismet Cakerri through the quarter, the old cobbled
+            # street north to Sheshi i Flamurit and along the square's south
+            # side to the island, where the turn into the outbound leg begins.
+            'return_via': {
+                'from': (40.469132, 19.491237),
+                'path': [(40.469196, 19.491320), (40.469322, 19.491438), (40.469467, 19.491545),
+                         (40.469738, 19.491699), (40.469793, 19.491782), (40.469919, 19.491900),
+                         (40.470046, 19.491900), (40.470272, 19.491912), (40.470480, 19.491900),
+                         (40.470570, 19.491734), (40.470607, 19.491521)],
+            },
             'loop': [
                 (40.4308271, 19.493864),   # the merge
                 (40.4212347, 19.4876934),  # Uji i Ftohtë, north portal
@@ -160,6 +171,7 @@ CITIES = {
         'boulevard': {'from': (40.47045, 19.49112), 'to': (40.46455, 19.49030)},
         'scenery_clearances': [
             ((40.47210, 19.49228), (42, 66)),  # the modeled Muradie street fronts
+            ((40.47020, 19.49190), (26, 40)),  # and on Ismet Cakerri, on the way home
             ((40.42090, 19.48733), (63, 67)),  # rock and tunnel portals
         ],
         'landmarks': [
@@ -222,7 +234,11 @@ CITIES = {
         # southbound carriageway by Sheshi i Flamurit, finish beside it on
         # the northbound one, the line across the whole road (finish_line.py
         # place_sprint). The turn at the square only closes the sim's loop.
-        'sprint': {'ll': (40.470091, 19.491178)},
+        'sprint': {'ll': (40.470091, 19.491178), 'finish_ll': (40.470317, 19.491900)},
+        # The Muradie street on the way home: setts between low plaster
+        # houses (track.json stone_street; MuradieStreet). The sprint
+        # finishes at its top, before the square (finish_ll).
+        'stone_street': ((40.469919, 19.491900), (40.470480, 19.491900)),
         # Where Dhimitër Konomi comes down to the shore road (Rrapi): the
         # carriageways part with an island between, so the run to the tunnel
         # cannot drift up Konomi. ((lat, lon), radius m) in track.json "splits".
@@ -489,19 +505,60 @@ CITIES = {
         'name': 'Tetovë',
         'origin': (42.0100, 20.9710),          # centre, by the Painted Mosque
         'near_km': 4.5, 'far_km': 24.0,
-        'half_width': 10.0,
+        'osm_radius': 3000,
+        'building_radius': 2600, 'prop_radius': 2600,
+        'half_width': 8.0,
+        'exclude_pedestrian': True,
+        # A lap of the old town from the central roundabout: south-west down
+        # Ilindenska over the Pena beside the Painted Mosque and the Bey's
+        # hammam, west on Gostivarska, north up Ljubotenska past the walls of
+        # Arabati Baba Tekke, down M. Baftijari into the Charshija, over
+        # Charshija Bridge and back east through the town to the square.
         'waypoints': [
-            (42.0092789, 20.9708636),
-            (42.0083544, 20.9773683),
-            (42.0121508, 20.9791749),
-            (42.0152582, 20.9730666),
-            (42.0103832, 20.9640644),
-            (42.0073634, 20.9668280),
+            (42.008146, 20.969459),   # Ilindenska, south-west (its own carriageway)
+            (42.006835, 20.968173),
+            (42.005659, 20.967069),   # over the Pena by the Painted Mosque
+            (42.004284, 20.965553),
+            (42.002946, 20.961295),   # Gostivarska, west
+            (42.002584, 20.958141),   # Ljubotenska, north past Arabati Baba Tekke
+            (42.004936, 20.958869),
+            (42.007830, 20.960082),   # M. Baftijari down to the Charshija
+            (42.009096, 20.960931),
+            (42.009910, 20.961780),   # Gjorce Charshija
+            (42.009973, 20.962629),   # Charshija Bridge
+            (42.010362, 20.964206),   # Radovan Conikj, east
+            (42.010723, 20.966390),   # Kuzman Josifovski Pitu
+            (42.011311, 20.969180),   # Todor Cipovski Merdzhan, round the central roundabout
         ],
+        # Start/finish on Ilindenska 220 m before the Pena bridge: the grid
+        # looks down the boulevard at the Painted Mosque's minaret.
+        'finish_before': {'ll': (42.006093, 20.967555), 'metres': 220.0},
+        # The Pena in its walled bed through the town (river.py).
+        'river': {'way_name': 'Shkumbin', 'width': 20.0},
+        # The old Charshija round Charshija Bridge and the houses of the
+        # tekke: Ottoman houses on their footprints (old_quarters.py).
+        'old_quarters': {
+            'charshija': [(42.011718, 20.959596), (42.011899, 20.964206), (42.009005, 20.964752), (42.007603, 20.963721), (42.007423, 20.960021)],
+            'tekke': 'way:445676243',
+        },
+        # Built by TetoveHeritage, not as generic blocks: the Painted Mosque,
+        # the Bey's hammam.
+        'landmark_buildings': [241085465, 445672540],
         'landmarks': [
-            {'id': 'painted_mosque', 'll': (42.00850, 20.97050), 'yaw': 0},
-            {'id': 'mosque', 'll': (42.01200, 20.97500), 'yaw': 0},
-            {'id': 'flagpole', 'll': (42.01000, 20.97120), 'yaw': 0},
+            # Xhamia e Larme (Šarena Džamija, 1438/1833) on the Pena's bank,
+            # its painted portico toward the bridge.
+            {'id': 'painted_mosque', 'll': (42.005758, 20.966742), 'yaw': -56.0, 'clear_half': (16, 16)},
+            # Hamami i Beut (15th c.) beside it, its row of domes along the river.
+            # The mapped Pena runs along its wall and the race road meets its
+            # end: moved 15 m up the bank, clear of the game's wider river and
+            # road (corners >= 11.5 m from the river line, 12 m from the race line).
+            {'id': 'bey_hamam', 'll': (42.006247, 20.967373), 'yaw': -52.0, 'offset_x': 2.9, 'offset_z': -15.0,
+             'clear_half': (15, 15)},
+            # Arabati Baba Tekke: the compound's wall, gate and türbe
+            # (tetove_heritage.py); its houses are an old quarter.
+            {'id': 'arabati_tekke', 'll': (42.003675, 20.957344), 'yaw': 0},
+            # Tetovo Kale on Baltepe above the town.
+            {'id': 'tetove_kale', 'll': (42.019570, 20.960252), 'yaw': 0},
         ],
         'style': 'old',
     },

@@ -33,8 +33,9 @@ The line was first inside the square's turn (tightest radius ≈ 28 m within
 now a **sprint** ([the road and the sea](vlore-out-and-back.md#the-sprint)):
 
 - **Start.** On the southbound carriageway by Sheshi i Flamurit.
-- **Finish.** Beside the start on the northbound one, so the two chequers
-  make one line across the road.
+- **Finish.** On the cobbled Muradie street, 70 m east of the start: the
+  way home leaves the boulevard at the Muradie Mosque and comes up through
+  the quarter ([Home through Muradie](vlore-out-and-back.md)).
 - **The run.** It passes the park out and back and does not turn at the
   square. The turn there lies past both lines and is never raced.
 
@@ -55,8 +56,9 @@ located by world position, so it is unaffected.
 
 Tests: `tests/vlore_kuzum_baba` checks:
 
-- the start and the finish on the straight in both directions,
-- that they sit side by side at the square,
+- the start on the boulevard's straight and the finish on the Muradie
+  street's, in both directions,
+- that the finish is 40–120 m from the start, on the cobbled street,
 - that the park is passed out and back,
 - that the landmarks are built and face west, with no building
   inside the temple and no trees in the keepouts.

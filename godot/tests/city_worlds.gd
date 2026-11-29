@@ -5,8 +5,12 @@ func _ready() -> void:
 	Quality.set_preset("low")
 	Game.race_opts.reverse = false
 	var count := 0
+	# CITY=tetove limits the run to one city.
+	var only := OS.get_environment("CITY")
 	for city in Data.CITIES:
 		if not FileAccess.file_exists("res://assets/cities/%s/track.json" % city.id):
+			continue
+		if only != "" and city.id != only:
 			continue
 		Game.race_opts.city = city.id
 		var scene: RaceScene = load("res://scenes/race.tscn").instantiate()
@@ -138,6 +142,8 @@ func _ready() -> void:
 			_test_berat(scene)
 		if city.id == "gjirokaster":
 			_test_gjirokaster(scene)
+		if city.id == "tetove":
+			_test_tetove(scene)
 		if city.id == "vlore":
 			# Lungomare: palms on the sea side, on dry ground and clear of the
 			# road; café terraces on the land side.
@@ -250,15 +256,21 @@ func _test_vlore_circuit(scene: RaceScene, marks: Node) -> void:
 		assert(second > back, "Vlorë return passes the landmarks in reverse order: " + landmark)
 		back = second
 	# A sprint: from the line by Sheshi i Flamurit down past the Muradie
-	# Mosque, and back up past it to the finish beside the start; the turn
-	# at the square past the line only closes the loop and is not drawn.
+	# Mosque, back up to it and home through the Muradie quarter to the
+	# finish on the Muradie street; the turn at the square past the line
+	# only closes the loop and is not drawn.
 	var mosque := _passes(track, (marks.get_node("muradie_mosque") as Node3D).position)
 	assert(track.sprint and data.has("sprint"), "Vlorë is a sprint (track.json sprint)")
 	assert(mosque.size() == 2 and mosque[0] < first["petro_marko"][0] and back < mosque[1] and mosque[1] < track.finish_s,
 		"the run starts past the mosque and finishes past it again")
-	assert(track.finish_s > track.L - 260.0 and track.finish_s < track.L - 80.0, "the finish is beside the start, short of the turn (%.0f of %.0f m)" % [track.finish_s, track.L])
+	assert(track.finish_s > track.L - 260.0 and track.finish_s < track.L - 80.0, "the finish is near the start, short of the turn (%.0f of %.0f m)" % [track.finish_s, track.L])
 	var line_gap := track.pos(0.0, 0.0).distance_to(track.pos(track.finish_s, 0.0))
-	assert(line_gap < 15.0, "start and finish lines side by side across the road (%.1f m)" % line_gap)
+	assert(line_gap > 40.0 and line_gap < 120.0, "the finish on the Muradie street, by the square (%.1f m from the start)" % line_gap)
+	var street: Array = data.stone_street
+	var fin := track.pos(track.finish_s, 0.0)
+	var on_street := Geometry2D.get_closest_point_to_segment(Vector2(fin.x, fin.z), Vector2(street[0][0], street[0][1]),
+		Vector2(street[1][0], street[1][1])).distance_to(Vector2(fin.x, fin.z))
+	assert(on_street < 4.0, "the finish lies on the cobbled Muradie street (%.1f m off it)" % on_street)
 	assert(track.hidden(track.finish_s + RaceTrack.SPRINT_RUNOUT + 10.0) and not track.hidden(5.0) and not track.hidden(track.finish_s - 5.0),
 		"the turn past the line is hidden, the grid and the finish are not")
 	assert(scene.road.surface_mat.get_shader_parameter("finish_s") == track.finish_s, "a chequer at the finish too")
@@ -295,6 +307,12 @@ func _test_vlore_circuit(scene: RaceScene, marks: Node) -> void:
 	assert(track.dist_to(lion_at.x, lion_at.z) > track.half_w + 4.0, "the fountain stands clear of both roads")
 	assert(marks.get_node_or_null("rrapi_tree/RrapiTree") != null, "the plane tree")
 	assert(scene.infill != null and scene.infill.blocks > 120, "apartment blocks behind the boulevard (%d)" % (scene.infill.blocks if scene.infill else 0))
+	# None on the race line, the hidden turn across the square included (the grid stands there).
+	var infill: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://assets/cities/vlore/infill.json"))
+	for block: Array in infill.blocks:
+		var reach := Vector2(float(block[3]), float(block[4])).length() * 0.5
+		var gap := track.dist_to(float(block[0]), float(block[1])) - reach
+		assert(gap > track.half_w, "apartment block at (%.0f, %.0f) on the race line" % [float(block[0]), float(block[1])])
 	print("VLORE SPRINT: %.0f m to the line, %d pickups across, island %d m2, %d infill blocks" % [track.finish_s, across, int(fountain.island_area), scene.infill.blocks])
 	# The two passes never overlap: wherever the lap comes back past itself,
 	# each keeps its own carriageway (side by side, as one road).
@@ -636,3 +654,43 @@ func _test_gjirokaster(scene: RaceScene) -> void:
 	assert(zekate != null and zekate.arches >= 6 and zekate.windows >= 10, "Zekate House: its arcade and windows")
 	print("GJIROKASTER: ", snappedf(scene.track.L, 1.0), " m lap, ", snappedf(high - low, 1.0), " m climb; ", q.houses, " houses, ",
 		q.windows, " windows; castle ", castle.towers, " towers, ", castle.halls, " halls; road within ", snappedf(off_ground, 0.1), " m of the ground")
+
+
+## Tetovë: the lap over the Pena twice, the Charshija's houses, the Painted
+## Mosque and the Bey's hammam by the bridge, Arabati Baba Tekke inside its
+## wall, Tetovo Kale on the hill.
+func _test_tetove(scene: RaceScene) -> void:
+	assert(scene.track.L > 2900.0 and scene.track.L < 3500.0, "the Pena lap is about 3.2 km")
+	var river := scene.river
+	assert(river != null and river.water_chunks >= 4, "the Pena runs through the town")
+	assert(river.race_bridges == 2, "the lap crosses the Pena twice, on bridges")
+	var q := scene.quarters
+	assert(q != null and q.houses > 100, "the Charshija's and the tekke's houses")
+	var marks: Node = null
+	for child in scene.props.get_children():
+		if child is Landmarks:
+			marks = child
+	var mosque := marks.get_node_or_null("painted_mosque/TetoveHeritage") as TetoveHeritage
+	assert(mosque != null and mosque.panels >= 60 and mosque.windows >= 20 and mosque.posts == 7, "the Painted Mosque: panels, windows, portico")
+	assert(mosque.minaret_top.y > 25.0, "the minaret over the hall")
+	var painted := mosque.get_node("painted_mosque_Painted") as MeshInstance3D
+	var tex := (painted.material_override as StandardMaterial3D).albedo_texture
+	assert(tex.resource_path.ends_with("painted_panels.png"), "the painted façade")
+	var m_at := (mosque.get_parent() as Node3D).global_position
+	var gap := scene.track.dist_to(m_at.x, m_at.z)
+	assert(gap > scene.track.half_w + 8.0 and gap < 60.0, "the mosque off the road, in sight of the bridge (%.0f m)" % gap)
+	var hamam := marks.get_node_or_null("bey_hamam/TetoveHeritage") as TetoveHeritage
+	assert(hamam != null and hamam.domes >= 5, "the hammam's domes")
+	var tekke := marks.get_node_or_null("arabati_tekke/TetoveHeritage") as TetoveHeritage
+	assert(tekke != null and tekke.wall_metres > 300.0 and tekke.domes == 1, "the tekke's wall and türbe")
+	var root := tekke.get_parent() as Node3D
+	var data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(TetoveHeritage.DATA_PATH))
+	var nearest := INF
+	for p: Array in data.tekke.wall:
+		var world := root.position + Vector3(float(p[0]), 0, float(p[1]))
+		nearest = minf(nearest, scene.track.dist_to(world.x, world.z))
+	assert(nearest > scene.track.half_w + 1.0 and nearest < 25.0, "the tekke wall beside Ljubotenska, off the road (%.1f m)" % nearest)
+	var kale := marks.get_node_or_null("tetove_kale/TetoveKale") as TetoveKale
+	assert(kale != null and kale.towers >= 3 and kale.get_node_or_null("CastleFlag") != null, "Tetovo Kale, its towers and flag")
+	print("TETOVE: ", snappedf(scene.track.L, 1.0), " m lap, ", river.race_bridges, " bridges, ", q.houses, " houses; mosque ",
+		mosque.panels, " panels, ", mosque.windows, " windows; tekke wall ", snappedf(tekke.wall_metres, 1.0), " m; kale ", kale.towers, " towers")

@@ -184,20 +184,20 @@ func _ready() -> void:
 	menu = Game._root.get_child(0)
 	check(menu._mode.text == "Mënyra: Pikë · 3 min" or menu._mode.text == "Mënyra: Pikë · 2 min", "the menu remembers the mode for the session")
 
-	# Both round lengths share the unlocked city's arena, including rematches.
+	# Both round lengths share the city's arena, including rematches. Every
+	# city is open from the start, so Vlorë's square needs no stars.
 	menu.show_page("race")
 	var saved_cities := Progress.cities.duplicate()
 	var saved_stars := Progress.cup_stars.duplicate()
 	Progress.cities.erase("vlore")
 	Progress.cup_stars.clear()
 	menu.step_city(1)
-	check(menu.race_city() == "vlore" and menu._play.disabled, "Vlore points uses the city unlock")
+	check(menu.race_city() == "vlore" and not menu._play.disabled, "Vlore points is open with no stars")
 	menu.step_city(1)
 	check(menu.race_city() == "tirane", "points cycles only through the two playable squares")
-	Progress.cup_stars = {"tirana_0": 2, "tirana_1": 2}
 	menu.step_city(1)
 	menu._mode.pressed.emit()
-	check(not menu._play.disabled and menu._city_note.text.contains("Sheshi i Flamurit"), "the unlocked square is named before starting")
+	check(not menu._play.disabled and menu._city_note.text.contains("Sheshi i Flamurit"), "the square is named before starting")
 	check(Game._loading_info("arena").contains("Sheshi i Flamurit"), "the loading screen names Flag Square")
 	menu._play.pressed.emit()
 	await wait_scene("arena")

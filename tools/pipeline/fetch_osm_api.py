@@ -27,6 +27,9 @@ WATERWAY = re.compile(r'^(river|stream|canal)$')
 def wanted_way(t):
     return ('highway' in t or 'building' in t or 'landuse' in t
             or t.get('barrier') == 'city_wall' or t.get('historic') in ('city_gate', 'castle', 'ruins')
+            # A walled religious compound (Tetovë's Arabati Baba Tekke) and its grounds.
+            or (t.get('barrier') == 'wall' and ('religion' in t or 'tourism' in t))
+            or (t.get('amenity') == 'place_of_worship' and 'religion' in t)
             or NATURAL.match(t.get('natural', '')) or LEISURE.match(t.get('leisure', ''))
             or WATERWAY.match(t.get('waterway', '')) or t.get('railway') == 'rail')
 

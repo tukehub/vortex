@@ -10,7 +10,8 @@ Vlorë is raced out and back on the seafront road, like the real
 boulevard: **two one-way carriageways of two lanes, 9 m each, side by side as
 one 21 m road** (centrelines 6 m either side of the mapped road; see
 [One road](#one-road) below). It is a **sprint**: one 9.3 km run that starts
-and finishes at Sheshi i Flamurit, with no turn there (see [The sprint](#the-sprint)):
+at Sheshi i Flamurit and finishes on the Muradie street beside it, with no turn
+there (see [The sprint](#the-sprint)):
 
 1. **Out** (right-hand carriageway, the sea side): from the start line by
    Sheshi i Flamurit, south past the Muradie Mosque, Kuzum Baba, Petro Marko
@@ -25,20 +26,25 @@ and finishes at Sheshi i Flamurit, with no turn there (see [The sprint](#the-spr
    through it). At **Rrapi**, where the two part, an island with a lion
    fountain keeps them apart (see [Rrapi](#rrapi-the-konomi-split)).
 4. **Back** (the land-side carriageway): north the same way, **round the
-   east side of Sheshi Pavarsia**, past the stadium and Kuzum Baba, the
-   Muradie Mosque again, to the **finish line beside the start line**,
-   across the whole road.
+   east side of Sheshi Pavarsia**, past the stadium and Kuzum Baba.
+5. **Home through Muradie**: at the Muradie Mosque the run leaves the
+   boulevard, climbs Rruga Ismet Cakerri through the quarter and runs north
+   up the old cobbled Muradie street between its stone houses to the
+   **finish line on the Muradie street**, 70 m east of the start. Past the
+   line it runs along the square's south side to the island, where the
+   (never raced) turn into the outbound leg begins.
 
-The old-town return (town hall, stone street, Muradie street, Lungomare
-median) is gone from the lap: the road focus is the boulevard and seafront.
+`cities.py` `'return_via'` names the way home: `route_out_and_back` leaves
+the return carriageway at its `from` point and follows its `path` (OSM
+nodes of the Muradie streets) instead of the boulevard.
 
 ## The sprint
 
 `cities.py` `'sprint'` names the line, and `finish_line.place_sprint`
 rotates the lap to start on the southbound carriageway there. It records
-`track.json` `"sprint": {"start", "finish"}`: the finish is on the
-northbound carriageway beside the start, so the chequer on both
-carriageways makes one line across the whole road.
+`track.json` `"sprint": {"start", "finish"}`: `'finish_ll'` puts the
+finish on the Muradie street (`place_sprint(..., finish_xz)`), on the straight
+setts between the stone houses.
 
 The sim's road is still a loop, closed by the turn at the square past the
 line. In the race:
@@ -46,7 +52,7 @@ line. In the race:
 - **Distance.** `RaceTrack.finish_s` is where the race ends. `Race.distance`
   replaces `laps * L`, and laps is 1 whatever the settings.
 - **The hidden turn.** `RaceTrack.HIDE` marks the turn's samples, from 42 m
-  past the finish to 42 m behind the start (the grid). Neither the road,
+  past the finish, round the square, to 42 m behind the start (the grid). Neither the road,
   kerbs, barriers, shoulder, chevron boards nor crossings are drawn there.
 - **After the finish.** Finished cars pull up.
 - **The square.** The turn's ground, and the island it went round, are paved

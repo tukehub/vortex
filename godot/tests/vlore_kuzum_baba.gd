@@ -1,6 +1,7 @@
 extends Node3D
 ## Vlorë: Kuzum Baba on its hill, passed out and back on the sprint from
-## Sheshi i Flamurit, whose start and finish lines sit side by side.
+## Sheshi i Flamurit, which comes home through Muradie and finishes at the
+## top of its street, short of the square.
 
 var failures := 0
 ## OSM: the Kuzum Baba park (leisure=park, way 1222923148) in local metres.
@@ -22,22 +23,39 @@ func _ready() -> void:
 	for reverse in [false, true]:
 		var track := RaceTrack.load_city("vlore", reverse)
 		# A sprint from Sheshi i Flamurit: the grid and the run past the
-		# start, and the run in to the finish, on the boulevard's straight
-		# (the turn at the square lies past both lines and is not raced).
-		var tightest := INF
-		for span: Vector2 in [Vector2(-32.0, 40.0), Vector2(track.finish_s - 40.0, track.finish_s + 10.0)]:
+		# start on the boulevard's straight, the run in to the finish on the
+		# Muradie street's (the turn round the square lies past both lines
+		# and is not raced).
+		# The boulevard's line sits on its straight (radius 80 m and more);
+		# the Muradie street is 60 m long between two right-angle turns, so
+		# its line (the finish, or reversed the start and its grid) sits on
+		# the gentler middle it has (30 m and more).
+		var boulevard_span := Vector2(-32.0, 40.0) if not reverse else Vector2(track.finish_s - 40.0, track.finish_s + 10.0)
+		var muradie_span := Vector2(track.finish_s - 25.0, track.finish_s + 5.0) if not reverse else Vector2(-12.0, 25.0)
+		for spec: Array in [[boulevard_span, 80.0, "boulevard"], [muradie_span, 30.0, "Muradie"]]:
+			var span: Vector2 = spec[0]
+			var tightest := INF
 			var s := span.x
 			while s <= span.y:
 				var k := absf(track.curv(s))
 				tightest = minf(tightest, 1.0 / k if k > 1e-6 else INF)
 				s += 2.0
-		check(tightest >= 80.0, "the start and finish sit on the boulevard's straight (tightest radius %.0f m, reverse=%s)" % [tightest, reverse])
+			check(tightest >= float(spec[1]), "the %s line sits on its straight (tightest radius %.0f m, reverse=%s)" % [spec[2], tightest, reverse])
 		# The start on its carriageway at the square; reversed, where the
 		# forward run finishes.
 		var start: Array = tj.sprint.finish if reverse else tj.sprint.start
 		var line := track.pos(0.0, 0.0)
 		check(Vector2(line.x - float(start[0]), line.z - float(start[1])).length() < 3.0, "the line is by Sheshi i Flamurit (reverse=%s)" % reverse)
-		check(line.distance_to(track.pos(track.finish_s, 0.0)) < 15.0, "the finish is beside the start, across the road")
+		var fin := track.pos(track.finish_s, 0.0)
+		var gap := line.distance_to(fin)
+		check(gap > 40.0 and gap < 120.0, "the finish is in Muradie, a street from the start (%.0f m)" % gap)
+		# Forward the finish is on the Muradie street; reversed, the start.
+		var street: Array = tj.stone_street
+		var lo := Vector2(float(street[0][0]), float(street[0][1]))
+		var hi := Vector2(float(street[1][0]), float(street[1][1]))
+		var muradie := line if reverse else fin
+		var on := Geometry2D.get_closest_point_to_segment(Vector2(muradie.x, muradie.z), lo, hi).distance_to(Vector2(muradie.x, muradie.z))
+		check(on < 4.0, "on the Muradie street (%.1f m off it, reverse=%s)" % [on, reverse])
 		# Both ways, the run passes Kuzum Baba's park twice, out and back.
 		var passes := 0
 		var was_near := false

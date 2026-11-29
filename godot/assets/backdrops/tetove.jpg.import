@@ -15,9 +15,9 @@ dest_files=["res://.godot/imported/tetove.jpg-5359be8be69f64015d6b1e1af309c75d.c
 
 [params]
 
-compress/mode=0
+compress/mode=1
 compress/high_quality=false
-compress/lossy_quality=0.7
+compress/lossy_quality=0.82
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0

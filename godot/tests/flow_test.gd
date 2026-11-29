@@ -65,6 +65,10 @@ func _ready() -> void:
 	check(button(menu, "Kalibro animin") != null, "main settings includes shared control configuration")
 	Game.race_opts.reverse = false
 	Game.race_opts.laps = 0
+	# The lap checks are Tirana's: a city saved by an earlier run (Vlorë is a
+	# one-run sprint) must not change them.
+	Game.race_opts.city = "tirane"
+	menu._refresh_city()
 	menu.show_page("title")
 	check(menu._direction.text == "Drejtimi: Normal", "forward direction is shown")
 	menu._direction.pressed.emit()

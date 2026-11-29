@@ -27,6 +27,8 @@ const VERGE := 9.0
 ## width makes a junction mouth: asphalt out to it, no kerb or sidewalk.
 const MOUTH_REACH := 4.0
 const PALM_EVERY := 15.0
+## A palm stands at least this far beyond any pass's road edge.
+const PALM_CLEAR := 6.0
 const BENCH_EVERY := 30.0
 const HEDGE_H := 0.85
 const HEDGE_W := 0.8
@@ -144,8 +146,10 @@ func build(track: RaceTrack, data: Dictionary, street: PackedByteArray, terrain:
 				var t := (next_palm - along) / seg
 				var p: Vector3 = (a.p as Vector3).lerp(b.p, t)
 				var n: Vector3 = (a.n as Vector3).lerp(b.n, t).normalized()
-				if verge_ok:
-					var at := p + n * (hw + KERB_W + SIDEWALK + 1.9)
+				var at := p + n * (hw + KERB_W + SIDEWALK + 1.9)
+				# Where the other pass swings round the square's island the
+				# verge lies against its kerb: no palm in a driver's way.
+				if verge_ok and track.dist_to(at.x, at.z) > hw + PALM_CLEAR:
 					var h := 0.95 + 0.22 * fposmod(sin(at.x * 12.9898 + at.z * 78.233) * 43758.5, 1.0)
 					palm_rows.append([at.x, float(ground.call(at)) + 0.05, at.z, h, fposmod(at.x * 0.37 + at.z * 0.11, TAU)])
 					palms += 1

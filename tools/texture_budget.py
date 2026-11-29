@@ -29,8 +29,7 @@ DATA = re.compile(r'^assets/cities/[^/]+/(splat|ground_macro)\.png$')
 # (WebP in the package) keeps each near 0.3 MB instead of megabytes of VRAM blocks.
 BACKDROP = re.compile(r'^assets/backdrops/[^/]+\.jpg$')
 # Not shipped (export_presets.cfg exclude_filter): leave as fetched.
-UNSHIPPED = re.compile(r'^assets/props/(street_bin|promenade_lamp|utility_box|bench)/'
-                       r'|^assets/cities/tetove/|^assets/backdrops/tetove\.jpg$')
+UNSHIPPED = re.compile(r'^assets/props/(street_bin|promenade_lamp|utility_box|bench)/')
 # Detail maps (normal, ARM) of the CC0 surface sets: grain and relief at a
 # few metres, never filling the screen. 512 px keeps them sharp at 720p.
 DETAIL_512 = re.compile(r'^assets/textures/((sand|promenade_paving|palm_bark|castle_wall|pole_metal|ashlar_buff|rubble_wall|clay_roof|stucco|river_pebbles|dark_timber|old_roof|stone_slab_roof|square_granite|dark_granite)_(nor|arm)|marble_rock_rough)\.jpg$')

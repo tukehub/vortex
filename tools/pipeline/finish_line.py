@@ -88,7 +88,7 @@ def place_finish_before(points, anchor_xz, metres):
                                            'distance_to_anchor': round(float(np.hypot(*(xz[near] - anchor_xz))), 1)}
 
 
-def place_sprint(points, line_xz):
+def place_sprint(points, line_xz, finish_xz=None):
     """An out-and-back raced once without turning at the line: the lap passes
     `line_xz` twice, a carriageway apart. Rotate closed `points` to start on
     the pass the turn lies just behind, and return (points, sprint) with
@@ -102,7 +102,12 @@ def place_sprint(points, line_xz):
     first = int(np.argmin(dist))
     # The nearest sample of the other pass: far along the lap from the first.
     apart = np.abs((cum - cum[first] + lap / 2) % lap - lap / 2)
-    other = int(np.argmin(np.where(apart > 60.0, dist, np.inf)))
+    if finish_xz is None:
+        other = int(np.argmin(np.where(apart > 60.0, dist, np.inf)))
+    else:
+        # A return that comes home by other streets ends where it is told.
+        fdist = np.hypot(xz[:, 0] - finish_xz[0], xz[:, 1] - finish_xz[1])
+        other = int(np.argmin(np.where(apart > 60.0, fdist, np.inf)))
     # Start where the run forward to the other pass is the long way round.
     forward = (cum[other] - cum[first]) % lap
     start, finish = (first, other) if forward > lap / 2 else (other, first)
@@ -117,7 +122,9 @@ def process_sprint(cid):
     path = os.path.join(OUT, cid, 'track.json')
     with open(path, encoding='utf8') as f:
         tj = json.load(f)
-    tj['pts'], tj['sprint'] = place_sprint(tj['pts'], np.asarray(proj.to_xz(*city['sprint']['ll']), float))
+    fin = city['sprint'].get('finish_ll')
+    tj['pts'], tj['sprint'] = place_sprint(tj['pts'], np.asarray(proj.to_xz(*city['sprint']['ll']), float),
+                                           None if fin is None else np.asarray(proj.to_xz(*fin), float))
     with open(path, 'w', encoding='utf8') as f:
         json.dump(tj, f, separators=(',', ':'))
     log(f'[{cid}] sprint {tj["sprint"]}')
