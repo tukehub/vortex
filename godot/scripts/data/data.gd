@@ -46,17 +46,18 @@ const ENV_ORDER := ["night", "dusk", "sunset", "day", "golden", "rainy", "rain",
 # ---------------------------------------------------------------- cities
 # Track geometry comes from assets/cities/<id>/ (built by tools/pipeline).
 # horizon: "flat" | "mountains" | "sea" picks the HDRI family and far terrain treatment.
-# stars: Tirana cup stars that open the city (Progress.city_open). A city whose
+# stars: Tirana cup stars that open the city (Progress.city_open); every
+# city is open from the start (0). A city whose
 # track.json is not in this build (left out of the APK) is not offered at all.
 const POINTS_CITIES := ["tirane", "vlore"]
 const CITIES := [
 	{"id": "tirane", "env": "day", "laps": 2, "neon": "#ff2d6f", "horizon": "flat", "hdri": "day", "stars": 0},
-	{"id": "vlore", "env": "sunset", "laps": 1, "sprint": true, "neon": "#ffd23a", "horizon": "sea", "hdri": "sunset", "stars": 4},
-	{"id": "shkoder", "env": "golden", "laps": 2, "neon": "#4ee0ff", "horizon": "mountains", "hdri": "golden", "stars": 7},
-	{"id": "korce", "env": "day", "laps": 2, "neon": "#e8423f", "horizon": "mountains", "hdri": "day", "stars": 10},
-	{"id": "berat", "env": "golden", "laps": 2, "neon": "#ffb347", "horizon": "mountains", "hdri": "golden", "stars": 12},
-	{"id": "gjirokaster", "env": "day", "laps": 2, "neon": "#3d9dff", "horizon": "mountains", "hdri": "day", "stars": 14},
-	{"id": "tetove", "env": "day", "laps": 2, "neon": "#ff5fc8", "horizon": "mountains", "hdri": "day", "stars": 16},
+	{"id": "vlore", "env": "sunset", "laps": 1, "sprint": true, "neon": "#ffd23a", "horizon": "sea", "hdri": "sunset", "stars": 0},
+	{"id": "shkoder", "env": "golden", "laps": 2, "neon": "#4ee0ff", "horizon": "mountains", "hdri": "golden", "stars": 0},
+	{"id": "korce", "env": "day", "laps": 2, "neon": "#e8423f", "horizon": "mountains", "hdri": "day", "stars": 0},
+	{"id": "berat", "env": "golden", "laps": 2, "neon": "#ffb347", "horizon": "mountains", "hdri": "golden", "stars": 0},
+	{"id": "gjirokaster", "env": "day", "laps": 2, "neon": "#3d9dff", "horizon": "mountains", "hdri": "day", "stars": 0},
+	{"id": "tetove", "env": "day", "laps": 2, "neon": "#ff5fc8", "horizon": "mountains", "hdri": "day", "stars": 0},
 ]
 
 ## Cities with a photograph behind the car on the race page

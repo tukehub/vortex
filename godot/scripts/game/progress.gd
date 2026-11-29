@@ -177,7 +177,8 @@ func unlock_earned_cities() -> Array[String]:
 	var opened: Array[String] = []
 	for c: Dictionary in Data.CITIES:
 		var id := str(c.id)
-		if not has_city(id) and total_stars() >= int(c.get("stars", 0)):
+		# A city open from the start (no threshold) is never "new".
+		if not has_city(id) and int(c.get("stars", 0)) > 0 and total_stars() >= int(c.get("stars", 0)):
 			cities.append(id)
 			opened.append(id)
 	if not opened.is_empty():
