@@ -14,7 +14,7 @@ The race starts on Rruga 18 Shtatori, the new town's boulevard, 160 m before the
 4. drops down the cobbles of Rruga Pazari i Vjetër to Rruga Gjin Zenebishti and its switchback,
 5. comes down Gjin Zenebishti to the SH4 roundabout and returns north-west along the SH4 dual carriageway to 18 Shtatori.
 
-The old town, from the top of the climb to the end of Pazari i Vjetër, is laid with grey limestone setts (track.json `setts`; `road.gdshader` draws them in `stone_tint`). Gjirokastër opens at fourteen cup stars. Its default light is a clear day.
+The old town, from the top of the climb to the end of Pazari i Vjetër, is laid with grey limestone setts (track.json `setts`; `road.gdshader` draws them in `stone_tint`). Its default light is a clear day.
 
 ![The climb up Doktor Vasil Laboviti between the tower houses](images/gjirokaster-climb.webp)
 
