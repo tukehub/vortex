@@ -809,6 +809,8 @@ func _process(dt: float) -> void:
 		if state in ["race", "finish"]:
 			pose = RenderPose.sample(_previous_poses[i], race.cars[i], acc / DT, track.L)
 		cars[i].apply_state(race.cars[i], track, dt, pose)
+	# Weapons are drawn at the same point between two steps as the cars.
+	effects.alpha = clampf(acc / DT, 0.0, 1.0) if state in ["race", "finish"] else 1.0
 	CarVisual.update_headlight_budget(cars, cam.global_position)
 	var view_pose := {}
 	if state in ["race", "finish"]:
@@ -961,6 +963,9 @@ func _events() -> void:
 					hud.pop(Data.t("race.drift_boost"))
 			"wreck":
 				Sfx.play_at("wreck", _wpos(c.s, c.d, 0.6), "Impacts", _vol_db(_near_vol(c.s)))
+				var wrecked := cars[race.cars.find(c)]
+				wrecked.wrecked(e.get("dir", Vector2.ZERO))
+				effects.wreck(wrecked)
 				if c == player:
 					hud.center(Data.t("race.wrecked.title"), Data.t("race.wrecked.sub"), 2.2)
 					hud.flash(Color(1.0, 0.47, 0.12), 1.0)

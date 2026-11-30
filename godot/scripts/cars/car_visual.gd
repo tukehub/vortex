@@ -19,6 +19,7 @@ const CALIPER_SHADER := preload("res://shaders/car_caliper.gdshader")
 const TRIM_SHADER := preload("res://shaders/car_trim.gdshader")
 const LAMP_SHADER := preload("res://shaders/car_lamp.gdshader")
 const HALO_SHADER := preload("res://shaders/car_halo.gdshader")
+const CombatRules = preload("res://scripts/sim/combat_rules.gd")
 ## Paint: a metallic base coat under a full, nearly sharp clear coat, so
 ## reflections read crisp without the body turning into a mirror.
 const PAINT_METALLIC := 0.55
@@ -77,6 +78,11 @@ var night := 0.0
 var nitro_jets: Array[MeshInstance3D] = []
 var blink := 0.0
 var wreck_roll := 0.0
+## Seconds since this car was wrecked (drawn only) and the way it rolls.
+var wreck_clock := 0.0
+var _wreck_dir := 0.0
+## Points mode's ram charge: a glowing plough at the nose (enable_ram()).
+var ram_fx: Node3D
 var base_pos := Vector3.ZERO
 var contact_shadow: MeshInstance3D
 var visual_wheel_radius := 0.36
@@ -832,6 +838,15 @@ var median_heave := 0.0
 var median_roll := 0.0
 
 
+## Heading (radians) a spinning hit adds while `spin_t` of
+## CombatRules.SPIN_DURATION is left: one full turn, quick at the blow and
+## settling at the end. It starts and ends at a whole turn, so the body
+## never jumps when a spin begins or runs out.
+static func spin_offset(spin_t: float, spin_dir: int) -> float:
+	var k := clampf(1.0 - spin_t / CombatRules.SPIN_DURATION, 0.0, 1.0)
+	return TAU * (1.0 - (1.0 - k) * (1.0 - k)) * float(spin_dir)
+
+
 ## Place and animate from the sim state. Call once per rendered frame.
 func apply_state(c: CarState, track: RaceTrack, dt: float, pose: Dictionary = {}) -> void:
 	_apply_damage(c)
@@ -840,20 +855,21 @@ func apply_state(c: CarState, track: RaceTrack, dt: float, pose: Dictionary = {}
 	var t := track.tangent(s)
 	var yaw_g := atan2(-t.x, -t.z) - float(pose.get("yaw", c.yaw))
 	if c.spin_t > 0.0:
-		yaw_g -= c.spin_t * 7.0 * float(c.spin_dir)
+		yaw_g += spin_offset(c.spin_t, c.spin_dir)
 	var roll := 0.0
 	var pitch := asin(clampf(t.y, -0.5, 0.5))
+	var lift := 0.0
 	if c.wreck_t > 0.0:
-		# Settle into a slight damaged tilt instead of repeatedly bouncing.
-		wreck_roll = minf(wreck_roll + dt * 3.0, 1.0)
-		roll = 0.12 * wreck_roll
-		pitch += 0.04 * wreck_roll
+		var thrown := _wreck_pose(c, dt)
+		lift = thrown.x
+		roll = thrown.y
+		pitch += thrown.z
 	else:
 		wreck_roll = 0.0
 		# lean into corners and under braking
 		roll = -c.steer * 0.035 * clampf(c.v / 30.0, 0.0, 1.0) - c.drift * 0.03 * signf(c.steer)
 		pitch += (-0.02 if c.gas_on else 0.0) + (0.035 if c.braking else 0.0)
-	p.y += float(pose.get("hop", c.hop))
+	p.y += float(pose.get("hop", c.hop)) + lift
 	# Lungomare's median: each side of the car rides up its own wheels' height
 	# of the hump, through a stiff suspension (about 40 ms to settle).
 	var d_now := float(pose.get("d", c.d))
@@ -866,39 +882,133 @@ func apply_state(c: CarState, track: RaceTrack, dt: float, pose: Dictionary = {}
 	roll += median_roll
 	base_pos = p
 	var b := Basis.from_euler(Vector3(pitch, yaw_g, roll))
-	global_transform = Transform3D(b, p)
+	global_transform = Transform3D(b, p + _wreck_pivot(c, b))
 	var ground := track.pos(s, d_now)
 	ground.y += 0.025 + track.median_lift(s, d_now)
 	contact_shadow.global_transform = Transform3D(Basis.from_euler(Vector3(asin(clampf(t.y, -0.5, 0.5)), yaw_g, 0.0)), ground)
-	contact_shadow.transparency = clampf(float(pose.get("hop", c.hop)) / 1.5, 0.0, 1.0)
+	contact_shadow.transparency = clampf((float(pose.get("hop", c.hop)) + lift) / 1.5, 0.0, 1.0)
 	_animate(c, dt, c.def.grip * (29.0 if c.is_player and not c.autopilot else 22.0) * (1.0 + c.drift * 0.5) * (1.8 if c.hbrake_t > 0.0 else 1.0))
 
 
 ## Place the car on flat ground at a world position and heading (points
 ## mode): forward is (-sin h, cos h) in (x, z), as in the simulation.
-func apply_world(c: ArenaCar, dt: float) -> void:
+## `pose` ({x, z, h, hop}, as ArenaScene samples it between two steps)
+## overrides where the car is drawn; the state still drives everything else.
+func apply_world(c: ArenaCar, dt: float, pose: Dictionary = {}) -> void:
 	_apply_damage(c)
-	var yaw_g := atan2(sin(c.h), -cos(c.h))
+	var x := float(pose.get("x", c.x))
+	var z := float(pose.get("z", c.z))
+	var h := float(pose.get("h", c.h))
+	var hop := float(pose.get("hop", c.hop))
+	var at := Vector2(x, z)
+	var yaw_g := atan2(sin(h), -cos(h))
 	var roll := 0.0
 	var pitch := 0.0
+	var lift := 0.0
 	if c.wreck_t > 0.0:
-		wreck_roll = minf(wreck_roll + dt * 3.0, 1.0)
-		roll = 0.12 * wreck_roll
-		pitch = 0.04 * wreck_roll
+		var thrown := _wreck_pose(c, dt)
+		lift = thrown.x
+		roll = thrown.y
+		pitch = thrown.z
 	else:
 		wreck_roll = 0.0
 		roll = -c.steer * 0.045 * clampf(c.v / 20.0, 0.0, 1.0) - c.drift * 0.04 * signf(c.steer)
 		pitch = (-0.02 if c.gas_on else 0.0) + (0.035 if c.braking else 0.0)
 	# On the oval's banked edge the car sits on the slope, tilted with it.
-	var ground := Arena.ground(c.at())
-	var tilt := Basis(Quaternion(Vector3.UP, Arena.ground_normal(c.at())))
-	var p := Vector3(c.x, ground + c.hop, c.z)
+	var ground := Arena.ground(at)
+	var tilt := Basis(Quaternion(Vector3.UP, Arena.ground_normal(at)))
+	var p := Vector3(x, ground + hop + lift, z)
 	base_pos = p
-	global_transform = Transform3D(tilt * Basis.from_euler(Vector3(pitch, yaw_g, roll)), p)
-	contact_shadow.global_transform = Transform3D(tilt * Basis.from_euler(Vector3(0.0, yaw_g, 0.0)), Vector3(c.x, ground + 0.025, c.z))
-	contact_shadow.transparency = clampf(c.hop / 1.5, 0.0, 1.0)
+	var b := tilt * Basis.from_euler(Vector3(pitch, yaw_g, roll))
+	global_transform = Transform3D(b, p + _wreck_pivot(c, b))
+	contact_shadow.global_transform = Transform3D(tilt * Basis.from_euler(Vector3(0.0, yaw_g, 0.0)), Vector3(x, ground + 0.025, z))
+	contact_shadow.transparency = clampf((hop + lift) / 1.5, 0.0, 1.0)
 	# The wheels show the lock the driver holds, eased off with speed.
 	_animate(c, dt, 22.0 * float(c.def.grip), 0.5 / (1.0 + absf(c.v) * 0.04))
+
+
+## How high (m) a wreck throws the car, and how long it takes to roll over
+## once and land back on its wheels.
+const WRECK_HOP := 1.3
+const WRECK_ROLL_TIME := 0.85
+## The roll turns about the body's middle, not the tyres' contact, so the
+## roof clears the road upside down.
+const WRECK_PIVOT := 0.65
+
+
+func _wreck_pivot(c: CarState, b: Basis) -> Vector3:
+	if c.wreck_t <= 0.0:
+		return Vector3.ZERO
+	var centre := Vector3.UP * WRECK_PIVOT
+	return centre - b * centre
+
+
+## The blow that wrecked the car, in its own frame (x to the driver's
+## right): it rolls the way it was hit. Without one it rolls by its id.
+func wrecked(blow: Vector2 = Vector2.ZERO) -> void:
+	_wreck_dir = signf(blow.x)
+
+
+## A wreck, drawn: thrown up, one full barrel roll back onto the wheels, then
+## the old slight damaged tilt while it burns (FxVisual.wreck). Returns
+## (lift m, roll rad, pitch rad); the simulation keeps sliding the car.
+func _wreck_pose(c: CarState, dt: float) -> Vector3:
+	if wreck_roll == 0.0:
+		wreck_clock = 0.0
+	wreck_clock += dt
+	wreck_roll = minf(wreck_roll + dt * 3.0, 1.0)
+	var k := clampf(wreck_clock / WRECK_ROLL_TIME, 0.0, 1.0)
+	var way := _wreck_dir if _wreck_dir != 0.0 else (1.0 if c.id % 2 == 0 else -1.0)
+	var turn := TAU * (1.0 - (1.0 - k) * (1.0 - k)) * way
+	return Vector3(WRECK_HOP * 4.0 * k * (1.0 - k), turn + 0.12 * wreck_roll, 0.04 * wreck_roll + 0.18 * sin(PI * k))
+
+
+## Points mode: build the ram charge's plough. Shown while `ram_t` runs.
+func enable_ram() -> void:
+	if ram_fx != null:
+		return
+	var col := Data.pw_col("ram")
+	var sz: Vector3 = def.size
+	ram_fx = Node3D.new()
+	ram_fx.name = "RamCharge"
+	ram_fx.position = Vector3(0.0, 0.0, -sz.z * 0.5 - 0.25)
+	ram_fx.visible = false
+	add_child(ram_fx)
+	# A shallow V of light across the nose, the point forward.
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var half := sz.x * 0.5 + 0.25
+	for side in [-1.0, 1.0]:
+		var tip_low := Vector3(0.0, 0.2, -0.55)
+		var tip_high := Vector3(0.0, 1.05, -0.55)
+		var end_low := Vector3(side * half, 0.2, 0.35)
+		var end_high := Vector3(side * half, 1.05, 0.35)
+		for v in [tip_low, end_low, end_high, tip_low, end_high, tip_high]:
+			st.set_color(Color(1, 1, 1, 0.55 if v.y > 0.5 else 0.95))
+			st.add_vertex(v)
+	var plough := MeshInstance3D.new()
+	plough.mesh = st.commit()
+	var mat := FxVisual.add_material(col, 2.2, 1.0)
+	mat.vertex_color_use_as_albedo = true
+	plough.material_override = mat
+	plough.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	plough.name = "Plough"
+	ram_fx.add_child(plough)
+	var glow := FxVisual.glow_quad(FxVisual.glow_material(col, 2.0), 2.6)
+	glow.position = Vector3(0.0, 0.65, -0.2)
+	glow.name = "Glow"
+	ram_fx.add_child(glow)
+	var floor_glow := MeshInstance3D.new()
+	var plane := PlaneMesh.new()
+	plane.size = Vector2(sz.x + 1.6, sz.z * 0.9)
+	floor_glow.mesh = plane
+	var floor_mat := FxVisual.glow_material(col, 1.4)
+	floor_mat.billboard_mode = BaseMaterial3D.BILLBOARD_DISABLED
+	floor_glow.material_override = floor_mat
+	floor_glow.position = Vector3(0.0, 0.04, sz.z * 0.3)
+	floor_glow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	floor_glow.name = "FloorGlow"
+	ram_fx.add_child(floor_glow)
 
 
 ## Wheels, lights, nitro, shield and the respawn blink: the same in both modes.
@@ -938,6 +1048,13 @@ func _animate(c: CarState, dt: float, lateral_accel: float, full_lock := -1.0) -
 		var a := 0.2 + 0.07 * sin(now * 12.0) + 0.05 * sin(now * 31.0)
 		(shield.material_override as StandardMaterial3D).albedo_color.a = a
 		shield.scale = Vector3.ONE * (1.0 + 0.03 * sin(now * 6.0))
+	if ram_fx != null:
+		var ram_left: float = (c as ArenaCar).ram_t if c is ArenaCar else 0.0
+		ram_fx.visible = ram_left > 0.0 and c.wreck_t <= 0.0
+		if ram_fx.visible:
+			# Throbs while charged and shrinks away over the last 0.3 s.
+			var beat := 1.0 + 0.08 * sin(Time.get_ticks_msec() * 0.02)
+			ram_fx.scale = Vector3.ONE * beat * clampf(ram_left / 0.3, 0.2, 1.0)
 	# respawn blink
 	if c.invuln_t > 0.0:
 		blink += dt

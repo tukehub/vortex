@@ -36,8 +36,9 @@ func _ready() -> void:
 	chain_recovery()
 	inventory_policy()
 	drift_rewards()
+	spin_motion()
 	await get_tree().process_frame
-	print("COMBAT RECOVERY: targeting/denials, incoming threats, bounded disabling chains, inventory/adaptation and earned boost; failures=", failures)
+	print("COMBAT RECOVERY: targeting/denials, incoming threats, bounded disabling chains, inventory/adaptation, earned boost and spin motion; failures=", failures)
 	get_tree().quit(1 if failures else 0)
 
 func targets_and_denials() -> void:
@@ -315,3 +316,19 @@ func drift_rewards() -> void:
 			Rules.advance_drift(race, c, 1.0 / hz, 30.0 / hz)
 		samples.append(c.skill_charge)
 	check(absf(samples[0] - 0.6) < 0.00001 and absf(samples[1] - samples[0]) < 0.00001 and absf(samples[2] - samples[0]) < 0.00001, "clean drift distance earns the same charge across frame rates")
+
+## The drawn spin of an eagle hit: no jump when it starts or ends, one whole
+## turn in between, never faster than a step a frame can follow.
+func spin_motion() -> void:
+	var spin := Rules.SPIN_DURATION
+	check(is_zero_approx(CarVisual.spin_offset(spin, 1)), "a spin starts from the heading the car had")
+	check(is_equal_approx(CarVisual.spin_offset(0.0, -1), -TAU), "a spin ends one whole turn later, facing the same way")
+	var previous := 0.0
+	var largest := 0.0
+	var steps := roundi(spin * 60.0)
+	for i in range(1, steps + 1):
+		var now := CarVisual.spin_offset(spin - i / 60.0, 1)
+		check(now >= previous - 0.00001, "the spin turns one way")
+		largest = maxf(largest, now - previous)
+		previous = now
+	check(largest < deg_to_rad(12.0), "no frame of a spin turns the car more than 12 degrees (largest %.1f)" % rad_to_deg(largest))

@@ -2,7 +2,9 @@ class_name FxVisual
 extends Node3D
 ## Visuals for the sim's transient objects: projectiles (eagle/bolt), mines
 ## and shock domes. Nodes are pooled per id so the sim stays visual-free.
-## Also spawns short-lived explosion flashes from "boom"/"zap" events.
+## Also spawns short-lived explosion flashes from "boom"/"zap" events and the
+## fire and smoke of a wreck. Points mode draws its weapons with the same
+## pools (setup_world + world_units), adding cluster darts and oil slicks.
 
 var race: Race
 var track: RaceTrack
@@ -20,6 +22,15 @@ const RING_POOL := 6
 const POOL_CAPS := {"bolt": 54, "eagle": 18, "mine": 24, "dome": 3,
 	"smoke": 6, "exhaust": 3, "spray": 6, "scrape": 3, "debris": 1}
 const COMBAT_KINDS := ["bolt", "eagle", "mine", "dome"]
+## Points mode: what one round can have out at once (Arena keeps at most 21
+## mines and slicks; a cluster throws five darts).
+const ARENA_CAPS := {"bolt": 18, "eagle": 12, "cluster": 25, "mine": 20, "oil": 10, "dome": 6}
+## Wrecks burning at once; a further wreck takes over the oldest fire.
+const WRECK_POOL := 3
+const WRECK_FIRE := Color(1.0, 0.42, 0.1)
+const WRECK_SMOKE_LIFETIME := 2.2
+## One simulation tick (Race and Arena both step at 60 Hz).
+const SIM_DT := 1.0 / 60.0
 const DrivingParticles = preload("res://scripts/game/driving_particles.gd")
 var driving: DrivingParticles
 var _driving_visuals := {}
@@ -39,6 +50,17 @@ var _saturated_frames := 0
 var _overflow_samples := 0
 var _lights_left := 0
 var _focus := Vector3.ZERO
+var _caps: Dictionary = POOL_CAPS
+var _kinds: Array = COMBAT_KINDS
+var _wreck_pool: Array = []  # [{root, smoke, fire, debris, target, t, tail, active}]
+var _wreck_next := 0
+## Where this frame falls between the last two simulation steps (0: the
+## step before, 1: the latest), as RenderPose draws the cars. Weapons are
+## drawn back along their flight by the part of a tick not yet reached.
+var alpha := 1.0
+## Points mode: the weapons to draw this frame, built by the arena scene.
+## Each is {id, key (a kind in ARENA_CAPS), pos, fwd, up, threat, armed, warn, r}.
+var world_units: Array = []
 
 static var _mats: Dictionary = {}
 static var _glow_tex: GradientTexture2D
@@ -160,9 +182,29 @@ func setup(p_race: Race, p_track: RaceTrack, p_car: CarVisual = null, p_cars: Ar
 	Quality.budget_changed.connect(_apply_driving_budget)
 
 
+## Points mode: the same pools without a race or a track; the arena hands
+## its weapons over in `world_units` every frame.
+func setup_world(caps: Dictionary = ARENA_CAPS) -> void:
+	race = null
+	track = null
+	if _pools_ready:
+		_reset_visuals()
+		return
+	_caps = caps
+	_kinds = caps.keys()
+	_build_pools()
+
+
 func _apply_driving_budget() -> void:
 	# Hide existing tails immediately, including when quality drops mid-drift.
 	driving.reset()
+
+
+func _apply_wreck_budget() -> void:
+	var full := bool(Quality.p.fx_extras)
+	for unit: Dictionary in _wreck_pool:
+		(unit.smoke as GPUParticles3D).amount_ratio = 1.0 if full else 0.5
+		(unit.fire as GPUParticles3D).amount_ratio = 1.0 if full else 0.6
 
 
 ## Everything combat spawns is created once here, hidden, and reused, so no
@@ -240,17 +282,24 @@ func _build_pools() -> void:
 			"active": false, "elapsed": 0.0, "duration": 0.4, "stretch": Vector3.ONE,
 			"from": Vector3.ZERO, "to": Vector3.ZERO, "index": i})
 		_allocated_units += 1
-	for kind in COMBAT_KINDS:
-		for i in int(POOL_CAPS[kind]):
+	for kind in _kinds:
+		for i in int(_caps[kind]):
 			var unit: Node3D
 			if kind == "dome":
 				unit = _make_dome()
 			elif kind == "mine":
 				unit = _make_mine({})
+			elif kind == "oil":
+				unit = _make_oil()
 			else:
 				unit = _make_proj({"kind": kind})
 			_release(kind, unit)
 			_allocated_units += 1
+	for i in WRECK_POOL:
+		_wreck_pool.append(_make_wreck())
+		_allocated_units += 1
+	Quality.budget_changed.connect(_apply_wreck_budget)
+	_apply_wreck_budget()
 
 
 func _acquire(key: String) -> Node3D:
@@ -301,6 +350,27 @@ func _make_proj(p: Dictionary) -> Node3D:
 		halo.set_meta("decorative", true)
 		root.add_child(halo)
 		root.add_child(_trail(Color.html(Data.PW.eagle.col), 0.24, 9.0))
+	elif p.kind == "cluster":
+		# A cluster's darts: thinner and shorter than a bolt, in its own colour.
+		var col := Data.pw_col("cluster")
+		var dart := CylinderMesh.new()
+		dart.top_radius = 0.05
+		dart.bottom_radius = 0.1
+		dart.height = 1.6
+		dart.radial_segments = 6
+		var beam := _mk(dart, _mat("cluster", col.lerp(Color.WHITE, 0.35), 2.6))
+		beam.rotation.x = PI * 0.5
+		root.add_child(beam)
+		var l := OmniLight3D.new()
+		l.light_color = col
+		l.light_energy = 1.2
+		l.omni_range = 5.0
+		l.shadow_enabled = false
+		root.add_child(l)
+		var halo := glow_quad(glow_material(col, 1.8), 1.3)
+		halo.set_meta("decorative", true)
+		root.add_child(halo)
+		root.add_child(_trail(col, 0.09, 4.5))
 	else:
 		var bolt := CylinderMesh.new()
 		bolt.top_radius = 0.08
@@ -342,7 +412,222 @@ func _make_mine(_m: Dictionary) -> Node3D:
 	halo.set_meta("decorative", true)
 	d.add_child(halo)
 	root.add_child(d)
+	# A dark puck on dark asphalt is easy to miss: once armed, a ring pulses
+	# out over the ground around it.
+	var ring := TorusMesh.new()
+	ring.inner_radius = 0.9
+	ring.outer_radius = 1.0
+	ring.rings = 24
+	ring.ring_segments = 4
+	var warn := _mk(ring, _mat("mine_ring", Color.html(Data.PW.mine.col), 2.2, 0.75))
+	warn.name = "warn"
+	warn.position.y = -0.15
+	root.add_child(warn)
 	return root
+
+
+## Points mode's oil: a glossy black slick inside a pulsing violet rim, so it
+## reads as a hazard and not as a hole in the paving.
+func _make_oil() -> Node3D:
+	var root := Node3D.new()
+	add_child(root)
+	var disc := CylinderMesh.new()
+	disc.top_radius = 3.0
+	disc.bottom_radius = 3.0
+	disc.height = 0.02
+	disc.radial_segments = 24
+	disc.rings = 1
+	if not _mats.has("oil"):
+		var slick := StandardMaterial3D.new()
+		slick.albedo_color = Color(0.03, 0.025, 0.05)
+		slick.metallic = 0.85
+		slick.roughness = 0.08
+		_mats["oil"] = slick
+	root.add_child(_mk(disc, _mats["oil"]))
+	var torus := TorusMesh.new()
+	torus.inner_radius = 0.93
+	torus.outer_radius = 1.0
+	torus.rings = 32
+	torus.ring_segments = 4
+	var ring := _mk(torus, _mat("oil_ring", Data.pw_col("oil"), 2.0, 0.8))
+	ring.name = "ring"
+	ring.position.y = 0.03
+	ring.scale = Vector3(3.05, 0.3, 3.05)
+	root.add_child(ring)
+	return root
+
+
+## One wreck's fire: a burst of wreckage, then flames and a smoke column
+## that ride with the car until it is back in play. Built once, reused.
+func _make_wreck() -> Dictionary:
+	var root := Node3D.new()
+	root.visible = false
+	add_child(root)
+	var smoke := GPUParticles3D.new()
+	smoke.amount = 24
+	smoke.lifetime = WRECK_SMOKE_LIFETIME
+	smoke.local_coords = false
+	smoke.fixed_fps = 30
+	smoke.interpolate = true
+	smoke.emitting = false
+	smoke.position.y = 0.8
+	smoke.visibility_aabb = AABB(Vector3(-8, -2, -8), Vector3(16, 14, 16))
+	smoke.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var puff := QuadMesh.new()
+	puff.size = Vector2.ONE * 1.6
+	var puff_mat := StandardMaterial3D.new()
+	puff_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	puff_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	puff_mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	puff_mat.vertex_color_use_as_albedo = true
+	puff_mat.albedo_texture = DrivingParticles._smoke_texture()
+	puff.material = puff_mat
+	smoke.draw_pass_1 = puff
+	var rise := ParticleProcessMaterial.new()
+	rise.direction = Vector3.UP
+	rise.spread = 14.0
+	rise.initial_velocity_min = 2.0
+	rise.initial_velocity_max = 4.0
+	rise.gravity = Vector3(0.0, 1.2, 0.0)
+	rise.damping_min = 0.6
+	rise.damping_max = 1.2
+	rise.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	rise.emission_box_extents = Vector3(0.5, 0.15, 0.9)
+	rise.angle_min = -180.0
+	rise.angle_max = 180.0
+	rise.scale_min = 0.8
+	rise.scale_max = 1.3
+	var grow := CurveTexture.new()
+	grow.curve = Curve.new()
+	grow.curve.add_point(Vector2(0.0, 0.45))
+	grow.curve.add_point(Vector2(1.0, 1.0))
+	rise.scale_curve = grow
+	var soot := Gradient.new()
+	soot.set_color(0, Color(0.07, 0.065, 0.06, 0.0))
+	soot.set_color(1, Color(0.32, 0.31, 0.3, 0.0))
+	soot.add_point(0.1, Color(0.08, 0.075, 0.07, 0.78))
+	soot.add_point(0.6, Color(0.2, 0.19, 0.18, 0.45))
+	var soot_ramp := GradientTexture1D.new()
+	soot_ramp.gradient = soot
+	rise.color_ramp = soot_ramp
+	smoke.process_material = rise
+	root.add_child(smoke)
+	var fire := GPUParticles3D.new()
+	fire.amount = 16
+	fire.lifetime = 0.55
+	fire.local_coords = false
+	fire.fixed_fps = 30
+	fire.interpolate = true
+	fire.emitting = false
+	fire.position.y = 0.75
+	fire.visibility_aabb = AABB(Vector3(-4, -2, -4), Vector3(8, 8, 8))
+	fire.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var flame := QuadMesh.new()
+	flame.size = Vector2.ONE * 0.95
+	var flame_mat := glow_material(Color.WHITE, 1.0)
+	flame_mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	flame_mat.vertex_color_use_as_albedo = true
+	flame.material = flame_mat
+	fire.draw_pass_1 = flame
+	var lick := ParticleProcessMaterial.new()
+	lick.direction = Vector3.UP
+	lick.spread = 18.0
+	lick.initial_velocity_min = 1.2
+	lick.initial_velocity_max = 2.6
+	lick.gravity = Vector3(0.0, 2.0, 0.0)
+	lick.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	lick.emission_box_extents = Vector3(0.45, 0.1, 0.8)
+	lick.scale_min = 0.6
+	lick.scale_max = 1.2
+	var burn := Gradient.new()
+	burn.set_color(0, Color(3.0, 2.3, 0.9, 0.0))
+	burn.set_color(1, Color(0.6, 0.08, 0.02, 0.0))
+	burn.add_point(0.12, Color(3.0, 2.0, 0.7, 0.95))
+	burn.add_point(0.5, Color(2.4, 0.75, 0.15, 0.7))
+	var burn_ramp := GradientTexture1D.new()
+	burn_ramp.gradient = burn
+	lick.color_ramp = burn_ramp
+	fire.process_material = lick
+	root.add_child(fire)
+	var debris := CPUParticles3D.new()
+	debris.emitting = false
+	debris.one_shot = true
+	debris.explosiveness = 1.0
+	debris.amount = 14
+	debris.lifetime = 0.95
+	debris.position.y = 0.7
+	var chunk := BoxMesh.new()
+	chunk.size = Vector3(0.24, 0.07, 0.32)
+	if not _mats.has("wreckage"):
+		var metal := StandardMaterial3D.new()
+		metal.albedo_color = Color(0.09, 0.09, 0.1)
+		metal.metallic = 0.6
+		metal.roughness = 0.5
+		_mats["wreckage"] = metal
+	chunk.material = _mats["wreckage"]
+	debris.mesh = chunk
+	debris.direction = Vector3.UP
+	debris.spread = 70.0
+	debris.initial_velocity_min = 5.0
+	debris.initial_velocity_max = 11.0
+	debris.gravity = Vector3(0.0, -18.0, 0.0)
+	debris.angle_min = -180.0
+	debris.angle_max = 180.0
+	debris.angular_velocity_min = -540.0
+	debris.angular_velocity_max = 540.0
+	debris.particle_flag_rotate_y = true
+	debris.scale_amount_min = 0.6
+	debris.scale_amount_max = 1.4
+	debris.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(debris)
+	return {"root": root, "smoke": smoke, "fire": fire, "debris": debris, "target": null, "t": 0.0, "tail": 0.0, "active": false}
+
+
+## A takedown: a fireball, wreckage thrown out, then fire and smoke that
+## ride with `target` (the wrecked car's visual) for `seconds`.
+func wreck(target: Node3D, seconds: float = 2.4) -> void:
+	if _wreck_pool.is_empty() or target == null or not target.is_inside_tree():
+		return
+	var unit: Dictionary = _wreck_pool[_wreck_next % _wreck_pool.size()]
+	_wreck_next = (_wreck_next + 1) % _wreck_pool.size()
+	var at := target.global_position
+	boom(at + Vector3.UP * 0.9, WRECK_FIRE, 3.2, 0.6)
+	var root: Node3D = unit.root
+	root.global_position = at
+	root.visible = true
+	unit.target = target
+	unit.t = seconds
+	unit.tail = WRECK_SMOKE_LIFETIME
+	unit.active = true
+	for key in ["smoke", "fire"]:
+		var emitter: GPUParticles3D = unit[key]
+		emitter.restart()
+		emitter.emitting = true
+	var debris: CPUParticles3D = unit.debris
+	debris.restart()
+	debris.emitting = true
+
+
+func _animate_wrecks(dt: float) -> void:
+	for unit: Dictionary in _wreck_pool:
+		if not unit.active:
+			continue
+		var root: Node3D = unit.root
+		var target: Variant = unit.target
+		if is_instance_valid(target) and (target as Node3D).is_inside_tree():
+			root.global_position = (target as Node3D).global_position
+		unit.t = float(unit.t) - dt
+		if float(unit.t) > 0.0:
+			continue
+		var smoke: GPUParticles3D = unit.smoke
+		if smoke.emitting:
+			smoke.emitting = false
+			(unit.fire as GPUParticles3D).emitting = false
+		unit.tail = float(unit.tail) - dt
+		if float(unit.tail) <= 0.0:
+			unit.active = false
+			unit.target = null
+			root.hide()
 
 
 func _make_dome() -> Node3D:
@@ -551,7 +836,8 @@ func _update_skids(dt: float) -> void:
 
 
 func _reset_visuals() -> void:
-	driving.reset()
+	if driving != null:
+		driving.reset()
 	for id in _nodes:
 		_release(_node_key[id], _nodes[id])
 	_nodes.clear()
@@ -563,27 +849,38 @@ func _reset_visuals() -> void:
 	for slot: Dictionary in _ring_pool:
 		slot.active = false
 		(slot.root as Node3D).hide()
+	for unit: Dictionary in _wreck_pool:
+		unit.active = false
+		unit.target = null
+		(unit.smoke as GPUParticles3D).emitting = false
+		(unit.fire as GPUParticles3D).emitting = false
+		(unit.debris as CPUParticles3D).emitting = false
+		(unit.root as Node3D).hide()
+	world_units = []
 	_skid_previous.clear()
 	_skid_count = 0
 	_skid_next = 0
-	_skids.visible_instance_count = 0
+	if _skids != null:
+		_skids.visible_instance_count = 0
 
 
 func snapshot() -> Dictionary:
-	return {"capacities": POOL_CAPS.duplicate(), "allocated_units": _allocated_units,
-		"driving_emitters": driving.snapshot(),
+	return {"capacities": _caps.duplicate(), "allocated_units": _allocated_units,
+		"driving_emitters": driving.snapshot() if driving != null else {},
 		"active_units": _nodes.size(), "peak_active": _peak_active,
 		"saturated_frames": _saturated_frames, "overflow_samples": _overflow_samples,
 		"flash_limit": Quality.p.fx_flash_limit, "light_limit": Quality.p.fx_light_limit}
 
 
+## Which units keep a pooled node when there are more than the pool holds:
+## anything homing on the player first, then the nearest to the camera.
 func _priority(a: Dictionary, b: Dictionary) -> bool:
-	var a_threat: bool = race.player != null and a.get("target") == race.player
-	var b_threat: bool = race.player != null and b.get("target") == race.player
+	var a_threat := bool(a.get("threat", false))
+	var b_threat := bool(b.get("threat", false))
 	if a_threat != b_threat:
 		return a_threat
-	var da := track.pos(float(a.s), float(a.d)).distance_squared_to(_focus)
-	var db := track.pos(float(b.s), float(b.d)).distance_squared_to(_focus)
+	var da := (a.pos as Vector3).distance_squared_to(_focus)
+	var db := (b.pos as Vector3).distance_squared_to(_focus)
 	return int(a.id) < int(b.id) if is_equal_approx(da, db) else da < db
 
 
@@ -598,13 +895,16 @@ func _unit_budget(n: Node, extras: bool, lit: bool) -> void:
 
 
 func _process(dt: float) -> void:
-	if race == null:
+	if not _pools_ready:
 		return
 	_t += dt
-	_update_skids(dt)
 	var cam := get_viewport().get_camera_3d()
-	_focus = cam.global_position if cam != null else (track.pos(race.player.s, race.player.d) if race.player != null else Vector3.ZERO)
-	driving.update(race.cars, _driving_visuals, _focus, dt, race.started and (race.player == null or not race.player.finished), race.wet)
+	if race != null:
+		_update_skids(dt)
+		_focus = cam.global_position if cam != null else (track.pos(race.player.s, race.player.d) if race.player != null else Vector3.ZERO)
+		driving.update(race.cars, _driving_visuals, _focus, dt, race.started and (race.player == null or not race.player.finished), race.wet)
+	elif cam != null:
+		_focus = cam.global_position
 	_lights_left = int(Quality.p.fx_light_limit)
 	for i in range(_flashes.size() - 1, -1, -1):
 		var f: Dictionary = _flashes[i]
@@ -618,23 +918,56 @@ func _process(dt: float) -> void:
 	for slot: Dictionary in _ring_pool:
 		if slot.active:
 			_animate_ring(slot, dt)
-	# Select before acquiring and reclaim before reuse. Legal inventory bursts
-	# fit the fixed pools; out-of-spec stress favors nearby/player threats.
-	var grouped := {"bolt": [], "eagle": [], "mine": [], "dome": []}
+	_animate_wrecks(dt)
+	_sync_units(_race_units() if race != null else world_units)
+
+
+## The race's weapons as units to draw. Cars are drawn `alpha` of a tick
+## after the previous step (RenderPose); weapons are drawn back along their
+## flight by the rest of the tick, so both move together between steps.
+func _race_units() -> Array:
+	var units: Array = []
+	var lag := (1.0 - clampf(alpha, 0.0, 1.0)) * SIM_DT
+	var me: CarState = race.player
 	for p: Dictionary in race.projs:
-		grouped["eagle" if p.kind == "eagle" else "bolt"].append(p)
-	grouped.mine = race.mines.duplicate()
-	grouped.dome = race.domes.duplicate()
+		var key := "eagle" if p.kind == "eagle" else "bolt"
+		var dir := float(p.dir)
+		var s := track.mod_s(float(p.s) - dir * float(p.speed) * lag)
+		units.append({"id": p.id, "key": key, "pos": _wpos(s, float(p.d), 0.9 if key == "eagle" else 0.7),
+			"fwd": track.tangent(s) * dir, "threat": me != null and p.get("target") == me})
+	for m: Dictionary in race.mines:
+		var s := float(m.s)
+		var height := 0.18
+		if float(m.fly) > 0.0 and float(m.fly0) > 0.0:
+			var fly := minf(float(m.fly0), float(m.fly) + lag)
+			s = track.mod_s(s - float(m.vs) * lag)
+			height += sin((1.0 - fly / float(m.fly0)) * PI) * 2.5
+		units.append({"id": m.id, "key": "mine", "pos": _wpos(s, float(m.d), height), "armed": float(m.fly) <= 0.0 and float(m.arm) <= 0.0})
+	for dm: Dictionary in race.domes:
+		units.append({"id": dm.id, "key": "dome", "pos": _wpos(float(dm.s), float(dm.d), 0.0), "warn": float(dm.warn), "r": float(dm.r)})
+	return units
+
+
+## Select before acquiring and reclaim before reuse. Legal inventory bursts
+## fit the fixed pools; out-of-spec stress favors nearby/player threats.
+func _sync_units(units: Array) -> void:
+	var grouped := {}
+	for key in _kinds:
+		grouped[key] = []
+	for u: Dictionary in units:
+		if grouped.has(u.key):
+			grouped[u.key].append(u)
 	var wanted := {}
 	var saturated := false
-	for key in COMBAT_KINDS:
+	for key in _kinds:
 		var rows: Array = grouped[key]
-		if rows.size() > int(POOL_CAPS[key]):
+		var cap := int(_caps[key])
+		if rows.size() > cap:
 			saturated = true
-			_overflow_samples += rows.size() - int(POOL_CAPS[key])
+			_overflow_samples += rows.size() - cap
 			rows.sort_custom(_priority)
-		for i in mini(rows.size(), int(POOL_CAPS[key])):
-			wanted[rows[i].id] = {"key": key, "item": rows[i]}
+		for i in mini(rows.size(), cap):
+			wanted[rows[i].id] = rows[i]
 	if saturated:
 		_saturated_frames += 1
 	for id in _nodes.keys():
@@ -643,8 +976,8 @@ func _process(dt: float) -> void:
 			_nodes.erase(id)
 			_node_key.erase(id)
 	for id in wanted:
-		var key: String = wanted[id].key
-		var item: Dictionary = wanted[id].item
+		var u: Dictionary = wanted[id]
+		var key: String = u.key
 		var n: Node3D = _nodes.get(id)
 		if n == null:
 			n = _acquire(key)
@@ -652,40 +985,49 @@ func _process(dt: float) -> void:
 				continue
 			_nodes[id] = n
 			_node_key[id] = key
-		var height := 0.9 if key == "eagle" else 0.7
-		if key == "mine":
-			height = 0.18
-			if float(item.fly) > 0.0 and float(item.fly0) > 0.0:
-				height += sin((1.0 - float(item.fly) / float(item.fly0)) * PI) * 2.5
-		elif key == "dome":
-			height = 0.0
-		n.position = _wpos(float(item.s), float(item.d), height)
+		n.position = u.pos
 		var distance := n.position.distance_squared_to(_focus)
-		n.visible = distance <= CORE_DISTANCE * CORE_DISTANCE or (item.get("target") == race.player and race.player != null)
-		var lit := n.visible and _lights_left > 0 and distance < 70.0 * 70.0 and key in ["eagle", "bolt"]
+		n.visible = distance <= CORE_DISTANCE * CORE_DISTANCE or bool(u.get("threat", false))
+		var lit := n.visible and _lights_left > 0 and distance < 70.0 * 70.0 and key in ["eagle", "bolt", "cluster"]
 		if lit:
 			_lights_left -= 1
 		_unit_budget(n, bool(Quality.p.fx_extras) and distance < 100.0 * 100.0, lit)
-		if key in ["bolt", "eagle"]:
-			var tangent := track.tangent(float(item.s)) * float(item.dir)
-			if tangent.length_squared() > 0.001:
-				n.look_at(n.position + tangent, Vector3.UP)
-			if key == "bolt":
-				n.rotation.z = _t * 20.0
-			else:
-				(n.get_node("Icon") as Sprite3D).rotation.z = sin(_t * 15.0) * 0.15
-		elif key == "mine":
-			n.rotation.y = _t * 2.0
-			(n.get_node("dot") as Node3D).visible = float(item.arm) <= 0.0 and fmod(_t * 3.0, 1.0) < 0.5
-		else:
-			var radius := maxf(0.1, float(item.r))
-			n.scale = Vector3.ONE * radius
-			var warning := float(item.warn) > 0.0
-			var shell := n.get_node("shell") as Node3D
-			shell.visible = not warning
-			shell.scale = Vector3.ONE * (1.0 + 0.04 * sin(_t * 9.0))
-			var ring := n.get_node("ring") as Node3D
-			ring.position.y = 0.1 / radius
-			ring.scale = Vector3.ONE * (0.4 + 0.6 * (1.0 - float(item.warn)) if warning else 1.0)
-			ring.visible = not warning or fmod(_t * 6.0, 1.0) < 0.5
+		var phase := float(int(id) % 7) * 0.13
+		match key:
+			"bolt", "cluster", "eagle":
+				var fwd: Vector3 = u.get("fwd", Vector3.ZERO)
+				if fwd.length_squared() > 0.001:
+					n.look_at(n.position + fwd, Vector3.UP)
+				if key == "eagle":
+					(n.get_node("Icon") as Sprite3D).rotation.z = sin(_t * 15.0) * 0.15
+			"mine":
+				n.basis = _tilt(u) * Basis(Vector3.UP, _t * 2.0)
+				var armed := bool(u.get("armed", true))
+				(n.get_node("dot") as Node3D).visible = armed and fmod(_t * 3.0, 1.0) < 0.5
+				var warn := n.get_node("warn") as Node3D
+				warn.visible = armed
+				var pulse := 1.3 + 0.9 * fmod(_t * 1.4 + phase, 1.0)
+				warn.scale = Vector3(pulse, 0.25, pulse)
+			"oil":
+				n.basis = _tilt(u)
+				var rim := 3.05 + 0.18 * sin(_t * 4.0 + phase * 10.0)
+				(n.get_node("ring") as Node3D).scale = Vector3(rim, 0.3, rim)
+			"dome":
+				var radius := maxf(0.1, float(u.get("r", 4.8)))
+				n.scale = Vector3.ONE * radius
+				var warn_left := float(u.get("warn", 0.0))
+				var warning := warn_left > 0.0
+				var shell := n.get_node("shell") as Node3D
+				shell.visible = not warning
+				shell.scale = Vector3.ONE * (1.0 + 0.04 * sin(_t * 9.0))
+				var ring := n.get_node("ring") as Node3D
+				ring.position.y = 0.1 / radius
+				ring.scale = Vector3.ONE * (0.4 + 0.6 * (1.0 - minf(warn_left, 1.0)) if warning else 1.0)
+				ring.visible = not warning or fmod(_t * 6.0, 1.0) < 0.5
 	_peak_active = maxi(_peak_active, _nodes.size())
+
+
+## Ground-hugging units stand on the arena's bank: tilt them with it.
+static func _tilt(u: Dictionary) -> Basis:
+	var up: Vector3 = u.get("up", Vector3.UP)
+	return Basis.IDENTITY if up.is_equal_approx(Vector3.UP) else Basis(Quaternion(Vector3.UP, up.normalized()))

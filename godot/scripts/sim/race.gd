@@ -874,7 +874,7 @@ func hit(o: CarState, by: CarState, kind: String, dmg: float, fx: Dictionary, di
 		o.chain_hits = 0  # counts softened hits inside this window only
 		emit({"t": "recovery", "car": o})
 	if not recovering and fx.get("spin", false):
-		o.spin_t = 1.15
+		o.spin_t = CombatRules.SPIN_DURATION
 		o.spin_dir = -1 if rng.randf() < 0.5 else 1
 		o.v *= 0.35
 		o.hop_v = maxf(o.hop_v, 7.0)

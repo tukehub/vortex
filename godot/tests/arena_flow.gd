@@ -109,8 +109,18 @@ func _ready() -> void:
 		scene._process(1.0 / 60.0)
 	scene.hud._process(0.0)
 	check(Vector2(scene.player.x, scene.player.z).distance_to(start) > 5.0 and scene.player.v > 5.0, "the gas drives the player's car")
-	check(visual.global_position.distance_to(Vector3(scene.player.x, scene.player.hop, scene.player.z)) < 0.01, "the drawn car follows")
+	# Drawn between the last two steps, as in a race: never more than a step behind.
+	check(visual.global_position.distance_to(Vector3(scene.player.x, scene.player.hop, scene.player.z)) < absf(scene.player.v) * ArenaScene.DT + 0.01, "the drawn car follows")
 	check(scene.arena.time > 1.4 and scene.arena.time < 1.6 and scene.hud._clock.text == "1:59", "the clock runs in real time")
+	# Frames shorter than a step (as in the slow motion at time-up) still
+	# move the drawn car: none of them shows it standing still.
+	var gaps: Array[float] = []
+	for frame in 12:
+		var before := visual.global_position
+		scene.input.gas = true
+		scene._process(1.0 / 60.0 * 0.3)
+		gaps.append(visual.global_position.distance_to(before))
+	check(gaps.min() > 0.0, "frames between steps still move the drawn car")
 
 	# A hit by the player reaches the HUD.
 	var rival: ArenaCar = scene.arena.cars.filter(func(c: ArenaCar) -> bool: return c != scene.player)[0]
@@ -130,6 +140,29 @@ func _ready() -> void:
 	scene._process(1.0 / 60.0)
 	scene._process(1.0 / 60.0)
 	check(scene.player.ram_t > 1.0 and scene.player.slots.is_empty(), "the item button fires it")
+	check(visual.ram_fx != null and visual.ram_fx.visible, "the ram charge glows on the car's nose")
+	var rival_visual: CarVisual = scene.cars[scene.arena.cars.find(rival)]
+	check(rival_visual.ram_fx != null and not rival_visual.ram_fx.visible, "and only on the car that has it")
+	# Weapons come from the race's fixed pools.
+	scene.player.slots = [{"type": "cluster", "ammo": 1}]
+	scene.input.sync_actions()
+	scene.input._request_action(false)
+	scene._process(1.0 / 60.0)
+	scene._process(1.0 / 60.0)
+	scene.effects._process(0.0)
+	var darts := scene.arena.projs.filter(func(p: Dictionary) -> bool: return p.kind == "cluster")
+	check(darts.size() == 5 and darts.all(func(p: Dictionary) -> bool: return scene.effects._nodes.has(p.id) and scene.effects._node_key[p.id] == "cluster"), "a cluster's five darts are drawn from the pools")
+	# A wreck: thrown and burning.
+	rival.last_hit_id = scene.player.id
+	rival.last_hit_t = scene.arena.time
+	scene.arena.take_events()
+	scene.arena.wreck(rival)
+	scene._events()
+	scene.effects._process(0.0)
+	check(scene.effects._wreck_pool.any(func(unit: Dictionary) -> bool: return unit.active and unit.target == rival_visual), "a wreck burns on the wrecked car")
+	for i in 20:
+		scene._process(1.0 / 60.0)
+	check(rival_visual.global_position.y > Arena.ground(rival.at()) + 0.3, "and the wreck is thrown up")
 
 	# Pause and resume.
 	scene.toggle_pause()

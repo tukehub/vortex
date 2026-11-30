@@ -71,7 +71,7 @@ func _ready() -> void:
 	var before := object_ids(fx)
 	var resources := resource_ids(fx)
 	fx._process(0.0)
-	check(fx._nodes.size() == 99 and int(fx.snapshot().allocated_units) == 135, "legal maximum inventory burst and driving emitters fit prewarmed hard pools")
+	check(fx._nodes.size() == 99 and int(fx.snapshot().allocated_units) == 135 + FxVisual.WRECK_POOL, "legal maximum inventory burst, driving emitters and wreck fires fit prewarmed hard pools")
 	for i in 100:
 		fx.powerup_used(c, Data.PW_KEYS[i % Data.PW_KEYS.size()], false)
 		fx.boom(race.track.pos(c.s, c.d), Color.ORANGE)
@@ -121,6 +121,19 @@ func _ready() -> void:
 	race.domes.clear()
 	fx._process(1.0)
 	check(fx._nodes.is_empty() and fx._flashes.is_empty(), "expired effects return to pools")
+	# A takedown's fireball, wreckage, fire and smoke come from the pools too,
+	# ride with the wreck and burn out.
+	for i in FxVisual.WRECK_POOL + 1:
+		fx.wreck(scene.cars[i])
+	check(object_ids(fx) == before and resource_ids(fx) == resources, "wrecks allocate no effect nodes, meshes or materials")
+	check(fx._wreck_pool.all(func(unit: Dictionary) -> bool: return unit.active) and fx._wreck_pool.any(func(unit: Dictionary) -> bool: return unit.target == scene.cars[FxVisual.WRECK_POOL]), "a wreck beyond the pool takes over the oldest fire")
+	scene.cars[1].global_position += Vector3(5.0, 0.0, 0.0)
+	fx._process(0.1)
+	var riding: Dictionary = fx._wreck_pool.filter(func(unit: Dictionary) -> bool: return unit.target == scene.cars[1])[0]
+	check((riding.root as Node3D).global_position.is_equal_approx(scene.cars[1].global_position), "the fire rides with the sliding wreck")
+	fx._process(3.0)
+	fx._process(3.0)
+	check(not fx._wreck_pool.any(func(unit: Dictionary) -> bool: return unit.active) and fx._flashes.is_empty(), "wreck fires burn out and return to the pool")
 	fx.setup(race, race.track)
 	check(object_ids(fx) == before and resource_ids(fx) == resources, "rebinding a race reuses prebuilt pools")
 	check(JSON.stringify(Quality.PRESETS) == immutable, "runtime adaptation never mutates preset definitions")

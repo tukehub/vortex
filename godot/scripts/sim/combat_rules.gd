@@ -3,6 +3,9 @@ extends RefCounted
 ## No simulation RNG, presentation nodes or retained Race references.
 
 const RECOVERY_DURATION := 3.5
+## How long a spinning hit (eagle) takes control away; CarVisual turns the
+## body one full turn over the same time.
+const SPIN_DURATION := 1.15
 const RECOVERY_DAMAGE_SCALE := 0.65
 const SHIELD_DURATION := 8.0
 const NITRO_DURATION := 2.6

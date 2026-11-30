@@ -35,9 +35,12 @@ var _wall_contacts := {}
 var pads: Array[Sprite3D] = []
 var cam: Camera3D
 var statue: Node3D
-## Weapons on the square, drawn by id: {id: Node3D}.
-var weapon_nodes := {}
-var _flashes: Array = []         # [{node, t}] short bursts from booms and zaps
+## Weapons, bursts and wrecks, from the race's fixed pools (FxVisual.setup_world).
+var effects: FxVisual
+## Each car as it stood before the latest step: cars are drawn between that
+## and the step, as RenderPose does in a race, so the 60 Hz steps never show
+## (the slow motion after time-up runs one step every few frames).
+var _previous: Array[Dictionary] = []
 var hud: ArenaHud
 var input: RaceInput
 var pause_ui: Control
@@ -86,11 +89,17 @@ func _ready() -> void:
 		var visual := CarVisual.new()
 		add_child(visual)
 		visual.setup(c.def, (Color.html(c.def.color) if c.is_player else c.color), c.is_player, Game.cosmetics() if c.is_player else {})
+		visual.enable_ram()
 		visual.apply_world(c, DT)
 		cars.append(visual)
 		_driving_visuals[c] = visual
+		_previous.append({})
 	driving = FxVisual.DrivingParticles.new(self, FxVisual.POOL_CAPS, FxVisual._glow_texture())
 	Quality.budget_changed.connect(driving.reset)
+	effects = FxVisual.new()
+	effects.name = "Effects"
+	add_child(effects)
+	effects.setup_world()
 	for p in arena.pickups:
 		var sprite := Sprite3D.new()
 		sprite.billboard = BaseMaterial3D.BILLBOARD_ENABLED
@@ -513,6 +522,8 @@ func _process(dt: float) -> void:
 			acc += elapsed
 			var steps := 0
 			while acc >= DT and steps < MAX_STEPS:
+				for i in arena.cars.size():
+					_previous[i] = _capture(arena.cars[i])
 				arena.step(DT)
 				acc -= DT
 				steps += 1
@@ -524,16 +535,21 @@ func _process(dt: float) -> void:
 			if state == "over" and over_t >= OVER_TIME:
 				_show_results()
 				return
+	var alpha := clampf(acc / DT, 0.0, 1.0) if state in ["play", "over"] else 1.0
+	var player_pose := {}
 	for i in cars.size():
-		cars[i].apply_world(arena.cars[i], dt)
+		var pose := _pose(i, alpha)
+		cars[i].apply_world(arena.cars[i], dt, pose)
+		if arena.cars[i] == player:
+			player_pose = pose
 		if arena.cars[i].scrape <= 0.0:
 			_wall_contacts.erase(arena.cars[i])
 	for i in pads.size():
 		var p: Dictionary = arena.pickups[i]
 		pads[i].visible = bool(p.alive)
 		pads[i].position.y = 1.5 + Arena.ground(Vector2(float(p.x), float(p.z))) + 0.18 * sin(arena.time * 2.4 + i)
-	_draw_weapons(dt)
-	_follow_camera(dt)
+	_draw_weapons(alpha)
+	_follow_camera(dt, player_pose)
 	driving.update(arena.cars, _driving_visuals, cam.global_position, elapsed, state == "play", false, _wall_contacts)
 	_engine_audio()
 	Sfx.listener_pos = cam.global_position
@@ -542,141 +558,59 @@ func _process(dt: float) -> void:
 
 
 # ------------------------------------------------------------------ weapons
-func _draw_weapons(dt: float) -> void:
-	var seen := {}
-	for p in arena.projs:
-		seen[p.id] = true
-		var node: Node3D = weapon_nodes.get(p.id)
-		if node == null:
-			node = _projectile_node(str(p.kind))
-			weapon_nodes[p.id] = node
-		node.position = Vector3(float(p.x), 1.2 + Arena.ground(Vector2(float(p.x), float(p.z))), float(p.z))
-		var velocity := Vector3(float(p.vx), 0.0, float(p.vz))
-		if velocity.length() > 0.1 and not (node is Sprite3D):
-			node.look_at(node.position + velocity, Vector3.UP)
-	for m in arena.mines:
-		seen[m.id] = true
-		var node: Node3D = weapon_nodes.get(m.id)
-		if node == null:
-			node = _ground_node(str(m.kind))
-			weapon_nodes[m.id] = node
+func _capture(c: ArenaCar) -> Dictionary:
+	return {"x": c.x, "z": c.z, "h": c.h, "hop": c.hop, "wreck_t": c.wreck_t}
+
+
+## Car `i` drawn `alpha` of the way from its previous step to its latest;
+## empty (draw the state itself) before the first step and across a respawn.
+func _pose(i: int, alpha: float) -> Dictionary:
+	var c: ArenaCar = arena.cars[i]
+	var before: Dictionary = _previous[i]
+	if before.is_empty() or (float(before.wreck_t) > 0.0 and c.wreck_t <= 0.0) \
+			or Vector2(float(before.x), float(before.z)).distance_to(c.at()) > 10.0:
+		return {}
+	return {"x": lerpf(float(before.x), c.x, alpha), "z": lerpf(float(before.z), c.z, alpha),
+		"h": lerp_angle(float(before.h), c.h, alpha), "hop": lerpf(float(before.hop), c.hop, alpha)}
+
+
+## Hand the square's weapons to the pools, each drawn back along its flight
+## by the part of a step the cars have not reached yet.
+func _draw_weapons(alpha: float) -> void:
+	var lag := (1.0 - alpha) * DT
+	var units: Array = []
+	for p: Dictionary in arena.projs:
+		var at := Vector2(float(p.x) - float(p.vx) * lag, float(p.z) - float(p.vz) * lag)
+		var high := 1.2 if p.kind == "eagle" else 0.8
+		units.append({"id": p.id, "key": str(p.kind), "pos": Vector3(at.x, high + Arena.ground(at), at.y),
+			"fwd": Vector3(float(p.vx), 0.0, float(p.vz)), "threat": int(p.target_id) == player.id})
+	for m: Dictionary in arena.mines:
+		var at := Vector2(float(m.x), float(m.z))
+		var lift := 0.0
 		var flying := float(m.fly) > 0.0
-		var under := Vector2(float(m.x), float(m.z))
-		node.position = Vector3(float(m.x), Arena.ground(under) + 0.06 + (1.5 * sin(PI * float(m.fly) / 0.65) if flying else 0.0), float(m.z))
-		node.basis = Basis(Quaternion(Vector3.UP, Arena.ground_normal(under)))
-	for dm in arena.domes:
-		seen[dm.id] = true
-		var node: Node3D = weapon_nodes.get(dm.id)
-		if node == null:
-			node = _dome_node(float(dm.r))
-			weapon_nodes[dm.id] = node
-		node.position = Vector3(float(dm.x), Arena.ground(Vector2(float(dm.x), float(dm.z))), float(dm.z))
-		var material := (node as MeshInstance3D).material_override as StandardMaterial3D
-		material.albedo_color.a = 0.18 if float(dm.warn) > 0.0 else 0.38 + 0.08 * sin(arena.time * 18.0)
-	for id in weapon_nodes.keys():
-		if not seen.has(id):
-			(weapon_nodes[id] as Node3D).queue_free()
-			weapon_nodes.erase(id)
-	for i in range(_flashes.size() - 1, -1, -1):
-		var flash: Dictionary = _flashes[i]
-		flash.t = float(flash.t) + dt
-		var node: MeshInstance3D = flash.node
-		var k := float(flash.t) / 0.45
-		node.scale = Vector3.ONE * (0.6 + k * 3.0) * float(flash.size)
-		(node.material_override as StandardMaterial3D).albedo_color.a = maxf(0.0, 0.8 * (1.0 - k))
-		if k >= 1.0:
-			node.queue_free()
-			_flashes.remove_at(i)
+		if flying:
+			at -= Vector2(float(m.vx), float(m.vz)) * lag
+			lift = 1.5 * sin(PI * clampf((float(m.fly) + lag) / 0.65, 0.0, 1.0))
+		units.append({"id": m.id, "key": str(m.kind), "pos": Vector3(at.x, Arena.ground(at) + (0.18 if m.kind == "mine" else 0.02) + lift, at.y),
+			"up": Arena.ground_normal(at), "armed": not flying and float(m.arm) <= 0.0})
+	for dm: Dictionary in arena.domes:
+		var at := Vector2(float(dm.x), float(dm.z))
+		units.append({"id": dm.id, "key": "dome", "pos": Vector3(at.x, Arena.ground(at), at.y), "warn": float(dm.warn), "r": float(dm.r)})
+	effects.world_units = units
 
 
-func _glow(col: Color, alpha := 1.0) -> StandardMaterial3D:
-	var material := StandardMaterial3D.new()
-	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	material.albedo_color = Color(col, alpha)
-	if alpha < 1.0:
-		material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	return material
-
-
-func _projectile_node(kind: String) -> Node3D:
-	if kind == "eagle":
-		var sprite := Sprite3D.new()
-		sprite.texture = PowerupIcons.texture("eagle")
-		sprite.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-		sprite.shaded = false
-		sprite.pixel_size = 0.008
-		add_child(sprite)
-		return sprite
-	var dart := MeshInstance3D.new()
-	var capsule := CapsuleMesh.new()
-	capsule.radius = 0.16 if kind == "bolt" else 0.12
-	capsule.height = 1.6 if kind == "bolt" else 1.1
-	dart.mesh = capsule
-	dart.rotation.x = PI * 0.5
-	dart.material_override = _glow(Data.pw_col(kind).lightened(0.3))
-	var holder := Node3D.new()
-	holder.add_child(dart)
-	dart.rotation = Vector3(PI * 0.5, 0.0, 0.0)
-	add_child(holder)
-	return holder
-
-
-func _ground_node(kind: String) -> Node3D:
-	var node := MeshInstance3D.new()
-	var disc := CylinderMesh.new()
-	if kind == "oil":
-		disc.top_radius = 3.0
-		disc.bottom_radius = 3.0
-		disc.height = 0.02
-		var slick := StandardMaterial3D.new()
-		slick.albedo_color = Color(0.05, 0.04, 0.08)
-		slick.metallic = 0.6
-		slick.roughness = 0.05
-		node.material_override = slick
-	else:
-		disc.top_radius = 0.55
-		disc.bottom_radius = 0.7
-		disc.height = 0.25
-		node.material_override = _glow(Data.pw_col("mine"))
-	node.mesh = disc
-	add_child(node)
-	return node
-
-
-func _dome_node(radius: float) -> Node3D:
-	var node := MeshInstance3D.new()
-	var sphere := SphereMesh.new()
-	sphere.radius = radius
-	sphere.height = radius * 2.0
-	sphere.is_hemisphere = false
-	node.mesh = sphere
-	var material := _glow(Data.pw_col("shock"), 0.2)
-	material.cull_mode = BaseMaterial3D.CULL_DISABLED
-	node.material_override = material
-	add_child(node)
-	return node
-
-
-func _burst(at: Vector3, col: Color, size := 1.0) -> void:
-	var node := MeshInstance3D.new()
-	var sphere := SphereMesh.new()
-	sphere.radius = 0.6
-	sphere.height = 1.2
-	node.mesh = sphere
-	node.material_override = _glow(col, 0.8)
-	node.position = at
-	add_child(node)
-	_flashes.append({"node": node, "t": 0.0, "size": size})
-
-
-func _follow_camera(dt: float) -> void:
+## `pose`: where the player's car is drawn this frame (_pose), if anywhere
+## other than its latest step.
+func _follow_camera(dt: float, pose: Dictionary = {}) -> void:
 	# Behind the car, turning after it a little late; a blow knocks it aside.
 	_kick_v += (-_kick * 150.0 - _kick_v * 9.0) * dt
 	_kick += _kick_v * dt
-	_cam_h = player.h if _cam_snap else lerp_angle(_cam_h, player.h, 1.0 - exp(-dt * 4.5))
+	var at := Vector2(float(pose.get("x", player.x)), float(pose.get("z", player.z)))
+	var heading := float(pose.get("h", player.h))
+	_cam_h = heading if _cam_snap else lerp_angle(_cam_h, heading, 1.0 - exp(-dt * 4.5))
 	_cam_snap = false
 	var forward := Vector3(-sin(_cam_h), 0.0, cos(_cam_h))
-	var car := Vector3(player.x, player.hop + Arena.ground(player.at()), player.z)
+	var car := Vector3(at.x, float(pose.get("hop", player.hop)) + Arena.ground(at), at.y)
 	var back := 8.6 + (1.4 if player.nitro_t > 0.0 or player.ram_t > 0.0 else 0.0)
 	cam.global_position = car - forward * back + Vector3(_kick.x, 3.5, _kick.y)
 	cam.look_at(car + forward * 6.0 + Vector3.UP * 1.0, Vector3.UP)
@@ -735,6 +669,13 @@ func _events() -> void:
 			"wreck":
 				Sfx.play_at("wreck", _at(e), "Impacts", 0.0)
 				var by: ArenaCar = e.by
+				var wrecked: CarVisual = cars[arena.cars.find(c)]
+				var blow := Vector2.ZERO
+				if by != null and by != c:
+					var away := (c.at() - by.at()).normalized()
+					blow = Vector2(away.dot(c.right()), away.dot(c.forward()))
+				wrecked.wrecked(blow)
+				effects.wreck(wrecked, Arena.WRECK_TIME)
 				if c == player:
 					hud.center(Data.t("race.wrecked.title"), Data.t("race.wrecked.sub"), 2.0)
 					hud.flash(Color(1.0, 0.47, 0.12), 0.5)
@@ -789,15 +730,17 @@ func _events() -> void:
 				if c == player:
 					hud.feed(Data.t("race.blocked.shield"), Data.pw_col("shield"))
 			"boom":
-				_burst(_at(e), Data.pw_col(str(e.kind)), 1.4 if e.kind in ["eagle", "mine"] else 0.7)
+				var big: bool = e.kind in ["eagle", "mine"]
+				effects.boom(_at(e), Data.pw_col(str(e.kind)), 3.0 if big else 1.4, 0.45 if big else 0.3)
 				Sfx.play_at("boom" if e.kind in ["eagle", "mine"] else "impact_hard", _at(e), "Impacts", -4.0)
 			"zap":
-				_burst(_at(e), Data.pw_col("shock"), 1.0)
+				effects.boom(_at(e), Data.pw_col("shock"), 2.2, 0.4)
 				Sfx.play_at("zap", _at(e), "Impacts", -4.0)
 			"slip":
 				Sfx.play_at("impact_soft", _at(e), "Tyres", -4.0)
 			"barge":
-				_burst(_at(e), Data.pw_col("barge"), 3.0)
+				# The ring spreads to the barge's reach (0.6 + 2.4 r metres).
+				effects.boom(_at(e), Data.pw_col("barge"), (Arena.BARGE_REACH - 0.6) / 2.4, 0.55)
 			"shock":
 				if e.target == player:
 					hud.center(Data.t("race.storm.title"), Data.t("race.storm.sub"), 1.6)
