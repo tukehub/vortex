@@ -562,6 +562,78 @@ CITIES = {
         ],
         'style': 'old',
     },
+    'prishtine': {
+        'name': 'Prishtinë',
+        'origin': (42.6600, 21.1620),          # centre, between the boulevard and the library
+        'near_km': 4.5, 'far_km': 24.0,
+        'osm_radius': 2600,
+        'building_radius': 2400, 'prop_radius': 2400,
+        'half_width': 9.0,
+        'exclude_pedestrian': True,
+        # A 4.2 km lap of the centre round the pedestrian Bulevardi Nëna
+        # Terezë: south down Agim Ramadani past the Çarshi Mosque, the
+        # National Theatre, the Government and the National Library across
+        # the campus; west on Eqrem Çabej to the Cathedral of Saint Mother
+        # Teresa; Bulevardi Bill Klinton, north up Robert Doll and Ukshin
+        # Hoti; Luan Haradinaj past the Grand Hotel, NEWBORN and the Palace
+        # of Youth and Sports; Migjeni and UÇK back to Agim Ramadani, with
+        # the Clock Tower and the old town's mosques beyond it.
+        'waypoints': [
+            (42.666541, 21.164932),   # Agim Ramadani, southbound carriageway, by the Çarshi Mosque
+            (42.664598, 21.165030),   # past the Government and the National Theatre
+            (42.661990, 21.164921),
+            (42.659192, 21.164507),   # the National Library across the campus
+            (42.656639, 21.164237),
+            (42.655283, 21.161884),   # Eqrem Çabej, westbound
+            (42.655699, 21.159032),   # Bulevardi Bill Klinton at the cathedral
+            (42.655605, 21.157369),
+            (42.656600, 21.154958),   # Robert Doll, north
+            (42.658253, 21.154755),   # Ukshin Hoti, north-east
+            (42.659095, 21.156788),
+            (42.660496, 21.158493),   # Luan Haradinaj past NEWBORN
+            (42.662604, 21.160031),
+            (42.664139, 21.160711),   # Migjeni
+            (42.665670, 21.161796),   # UÇK, east
+            (42.666329, 21.164078),
+        ],
+        # Start/finish on Luan Haradinaj, 170 m before NEWBORN: the Grand
+        # Hotel on the right, the letters and the Palace of Youth ahead.
+        'finish_before': {'ll': (42.660799, 21.158803), 'metres': 170.0},
+        # The library's domes from Agim Ramadani and Eqrem Çabej, the
+        # cathedral's bell tower down Eqrem Çabej.
+        'sightlines': [
+            {'eyes': [(42.661990, 21.164921), (42.659192, 21.164507), (42.657218, 21.164289), (42.655295, 21.164105)],
+             'targets': [((42.657509, 21.162326), 10.0)]},
+            {'eyes': [(42.655025, 21.163678), (42.655283, 21.161884), (42.655620, 21.159608)],
+             'targets': [((42.657509, 21.162326), 10.0), ((42.656283, 21.159316), 30.0)]},
+            {'eyes': [(42.661303, 21.159316), (42.660496, 21.158493), (42.659908, 21.157852)],
+             'targets': [((42.660752, 21.158414), 2.0)]},
+        ],
+        # Built by PrishtineLandmarks, not as generic blocks.
+        'landmark_buildings': [124951398, 105555618, 206455042, 1366369553, 380558378, 428466385, 124899257],
+        'landmarks': [
+            # Biblioteka Kombëtare (Andrija Mutnjaković, 1982): cubes under 99
+            # white domes, wrapped in a metal lattice.
+            {'id': 'national_library', 'll': (42.657509, 21.162326), 'yaw': -35.0, 'clear_half': (44, 44)},
+            # Katedralja Shën Nënë Tereza (2017): the nave along the
+            # boulevard, its bell tower over the corner with Bill Klinton.
+            {'id': 'prishtine_cathedral', 'll': (42.656283, 21.159316), 'yaw': 158.0, 'clear_half': (40, 40)},
+            # NEWBORN (2008), the letters repainted every year, facing the road.
+            {'id': 'newborn', 'll': (42.660752, 21.158414), 'yaw': -102.0, 'clear_half': (8, 13)},
+            # Grand Hotel Prishtina: the 13-storey slab with its rooftop sign.
+            {'id': 'grand_hotel', 'll': (42.659903, 21.160111), 'yaw': 19.0, 'clear_half': (34, 34)},
+            # Sahat Kulla (19th c.), 26 m, in the old town.
+            {'id': 'sahat_kulla', 'll': (42.666738, 21.167273), 'yaw': -45.0, 'clear_half': (4, 4)},
+            # Xhamia e Çarshisë (the Stone Mosque, 1389) beside Agim Ramadani.
+            {'id': 'carshi_mosque', 'll': (42.665528, 21.165453), 'yaw': 195.0, 'clear_half': (12, 12)},
+            # Xhamia e Jashar Pashës (1834) by the Museum of Kosovo.
+            {'id': 'jashar_pasha_mosque', 'll': (42.666032, 21.166408), 'yaw': 202.0, 'clear_half': (12, 9)},
+            # Skanderbeg on his horse at the head of the boulevard.
+            {'id': 'prishtine_skanderbeg', 'll': (42.663450, 21.163750), 'yaw': 180.0, 'clear_half': (5, 5)},
+        ],
+        # Socialist-era and newer blocks under flat roofs.
+        'style': 'modern',
+    },
 }
 
 ROUTABLE = {

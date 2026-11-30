@@ -256,6 +256,15 @@ func load_anchors(anchors: Array, terrain: Terrain = null, track: RaceTrack = nu
 			heritage.name = "TetoveHeritage"
 			root.add_child(heritage)
 			heritage.build(str(anchor.id), terrain)
+		elif str(anchor.id) in ["national_library", "prishtine_cathedral", "newborn", "grand_hotel", "sahat_kulla", "carshi_mosque", "jashar_pasha_mosque"]:
+			var prishtine := PrishtineLandmarks.new()
+			prishtine.name = "PrishtineLandmarks"
+			root.add_child(prishtine)
+			prishtine.build(str(anchor.id), terrain)
+		elif str(anchor.id) == "prishtine_skanderbeg":
+			# The same bronze as Tirana's, on his plinth at the head of
+			# Bulevardi Nëna Terezë.
+			build(root, "skanderbeg")
 		elif str(anchor.id) == "tetove_kale" and FileAccess.file_exists(TetoveKale.DATA_PATH):
 			var kale := TetoveKale.new()
 			kale.name = "TetoveKale"

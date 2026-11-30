@@ -58,13 +58,14 @@ const CITIES := [
 	{"id": "berat", "env": "golden", "laps": 2, "neon": "#ffb347", "horizon": "mountains", "hdri": "golden", "stars": 0},
 	{"id": "gjirokaster", "env": "day", "laps": 2, "neon": "#3d9dff", "horizon": "mountains", "hdri": "day", "stars": 0},
 	{"id": "tetove", "env": "day", "laps": 2, "neon": "#ff5fc8", "horizon": "mountains", "hdri": "day", "stars": 0},
+	{"id": "prishtine", "env": "golden", "laps": 2, "neon": "#3d74e0", "horizon": "mountains", "hdri": "golden", "stars": 0},
 ]
 
 ## Cities with a photograph behind the car on the race page
 ## (assets/backdrops/<id>.jpg, Wikimedia Commons). The photographer and the
 ## licence read from "backdrop.<id>"; full credits and sources are in
 ## assets/CREDITS.txt.
-const BACKDROPS := ["tirane", "vlore", "shkoder", "korce", "berat", "gjirokaster", "tetove"]
+const BACKDROPS := ["tirane", "vlore", "shkoder", "korce", "berat", "gjirokaster", "tetove", "prishtine"]
 
 
 ## The city's backdrop photograph, or "" when it has none.

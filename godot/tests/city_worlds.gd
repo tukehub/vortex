@@ -144,6 +144,8 @@ func _ready() -> void:
 			_test_gjirokaster(scene)
 		if city.id == "tetove":
 			_test_tetove(scene)
+		if city.id == "prishtine":
+			_test_prishtine(scene)
 		if city.id == "vlore":
 			# Lungomare: palms on the sea side, on dry ground and clear of the
 			# road; café terraces on the land side.
@@ -659,6 +661,35 @@ func _test_gjirokaster(scene: RaceScene) -> void:
 ## Tetovë: the lap over the Pena twice, the Charshija's houses, the Painted
 ## Mosque and the Bey's hammam by the bridge, Arabati Baba Tekke inside its
 ## wall, Tetovo Kale on the hill.
+func _test_prishtine(scene: RaceScene) -> void:
+	assert(scene.track.L > 3500.0 and scene.track.L < 4300.0, "the lap of the centre is about 3.9 km")
+	var marks: Node = null
+	for child in scene.props.get_children():
+		if child is Landmarks:
+			marks = child
+	var built := {}
+	for id in ["national_library", "prishtine_cathedral", "newborn", "grand_hotel", "sahat_kulla", "carshi_mosque", "jashar_pasha_mosque"]:
+		var node := marks.get_node_or_null("%s/PrishtineLandmarks" % id) as PrishtineLandmarks
+		assert(node != null and node.top > 2.0, "Prishtina landmark built: " + id)
+		built[id] = node
+	var library: PrishtineLandmarks = built.national_library
+	assert(library.domes >= 70, "the library's domes (%d)" % library.domes)
+	var newborn: PrishtineLandmarks = built.newborn
+	assert(newborn.letters == 7, "N-E-W-B-O-R-N")
+	var cathedral: PrishtineLandmarks = built.prishtine_cathedral
+	assert(cathedral.top > 55.0, "the cathedral's bell tower")
+	assert(marks.get_node_or_null("prishtine_skanderbeg/SkanderbegBronze") != null, "Skanderbeg at the head of the boulevard")
+	var sign := built.grand_hotel.find_child("HotelSign", true, false) as Label3D
+	assert(sign != null and sign.text == Data.t("sign.grand_hotel"), "the Grand Hotel's roof sign")
+	# Landmarks beside the road stand clear of it and in sight of it.
+	for id in ["national_library", "prishtine_cathedral", "newborn", "grand_hotel", "carshi_mosque"]:
+		var at := ((built[id] as Node3D).get_parent() as Node3D).global_position
+		var gap := scene.track.dist_to(at.x, at.z)
+		assert(gap > scene.track.half_w + 4.0 and gap < 230.0, "%s off the road, in sight of it (%.0f m)" % [id, gap])
+	print("PRISHTINE: ", snappedf(scene.track.L, 1.0), " m lap; library ", library.domes, " domes; cathedral top ",
+		snappedf(cathedral.top, 0.1), " m")
+
+
 func _test_tetove(scene: RaceScene) -> void:
 	assert(scene.track.L > 2900.0 and scene.track.L < 3500.0, "the Pena lap is about 3.2 km")
 	var river := scene.river

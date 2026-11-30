@@ -44,6 +44,8 @@ PHOTOS = {
     # Antoloji, CC BY-SA 4.0: the Painted Mosque and its minaret. Tetovë is
     # not in the APK yet; neither is its photograph (export_presets.cfg).
     'tetove': ('File:Šarena Mosque, Tetovo 2015.jpg', 1.0, 0.0, 0.08),
+    # Diego Delso, CC BY-SA 3.0: the National Library's domes and lattice.
+    'prishtine': ('File:Biblioteca Nacional, Pristina, Kosovo, 2014-04-15, DD 03.JPG', 1.0, 0.0, 0.0),
 }
 
 

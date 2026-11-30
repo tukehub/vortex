@@ -63,6 +63,10 @@ PALETTES = {
     'old': [(0.90, 0.86, 0.76), (0.86, 0.78, 0.62), (0.80, 0.74, 0.62), (0.93, 0.90, 0.84), (0.75, 0.66, 0.52), (0.84, 0.80, 0.70)],
     'stone': [(0.56, 0.56, 0.54), (0.62, 0.60, 0.56), (0.70, 0.68, 0.62), (0.50, 0.50, 0.50), (0.78, 0.76, 0.70)],
     'seaside': [(0.95, 0.94, 0.90), (0.90, 0.88, 0.80), (0.86, 0.82, 0.74), (0.80, 0.86, 0.90), (0.96, 0.90, 0.78)],
+    # Prishtina's blocks: cream, sand and pale grey render with a few
+    # muted colours, under flat roofs.
+    'modern': [(0.90, 0.87, 0.80), (0.84, 0.80, 0.72), (0.78, 0.78, 0.76), (0.88, 0.82, 0.66), (0.80, 0.70, 0.60),
+               (0.72, 0.78, 0.82), (0.86, 0.74, 0.66), (0.70, 0.72, 0.70)],
 }
 
 GREEN_LANDUSE = {'grass', 'forest', 'meadow', 'orchard', 'vineyard', 'farmland', 'farmyard', 'cemetery', 'recreation_ground',
@@ -903,7 +907,7 @@ def parse_height(tags, seed, style):
         return 4.0 + 4.0 * rnd(seed, 1)
     if b in ('apartments', 'commercial', 'office', 'hotel'):
         return 14.0 + 16.0 * rnd(seed, 1)
-    if style == 'tirana':
+    if style in ('tirana', 'modern'):
         return 7.0 + 12.0 * rnd(seed, 1)
     return 5.5 + 6.0 * rnd(seed, 1)
 
