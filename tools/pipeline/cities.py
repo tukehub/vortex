@@ -607,7 +607,7 @@ CITIES = {
             {'eyes': [(42.655025, 21.163678), (42.655283, 21.161884), (42.655620, 21.159608)],
              'targets': [((42.657509, 21.162326), 10.0), ((42.656283, 21.159316), 30.0)]},
             {'eyes': [(42.661303, 21.159316), (42.660496, 21.158493), (42.659908, 21.157852)],
-             'targets': [((42.660752, 21.158414), 2.0)]},
+             'targets': [((42.660726, 21.158506), 2.5), ((42.660292, 21.158073), 1.0)]},
         ],
         # Built by PrishtineLandmarks, not as generic blocks.
         'landmark_buildings': [124951398, 105555618, 206455042, 1366369553, 380558378, 428466385, 124899257],
@@ -618,8 +618,10 @@ CITIES = {
             # Katedralja Shën Nënë Tereza (2017): the nave along the
             # boulevard, its bell tower over the corner with Bill Klinton.
             {'id': 'prishtine_cathedral', 'll': (42.656283, 21.159316), 'yaw': 158.0, 'clear_half': (40, 40)},
-            # NEWBORN (2008), the letters repainted every year, facing the road.
-            {'id': 'newborn', 'll': (42.660752, 21.158414), 'yaw': -102.0, 'clear_half': (8, 13)},
+            # NEWBORN (2008), the letters repainted every year. Its mapped spot
+            # (42.660752, 21.158414) is 22 m back across the plaza; the game
+            # brings it 8 m nearer, just beyond the barrier, square to the road.
+            {'id': 'newborn', 'll': (42.660726, 21.158506), 'yaw': -127.0, 'clear_half': (11, 14)},
             # Grand Hotel Prishtina: the 13-storey slab with its rooftop sign.
             {'id': 'grand_hotel', 'll': (42.659903, 21.160111), 'yaw': 19.0, 'clear_half': (34, 34)},
             # Sahat Kulla (19th c.), 26 m, in the old town.
@@ -628,10 +630,11 @@ CITIES = {
             {'id': 'carshi_mosque', 'll': (42.665528, 21.165453), 'yaw': 195.0, 'clear_half': (12, 12)},
             # Xhamia e Jashar Pashës (1834) by the Museum of Kosovo.
             {'id': 'jashar_pasha_mosque', 'll': (42.666032, 21.166408), 'yaw': 202.0, 'clear_half': (12, 9)},
-            # Burri i Ulur, the bronze of a man sitting cross-legged on the
-            # boulevard's paving, after Faik Rexhepi in the 1990 protests
-            # (OSM node 14420807970).
-            {'id': 'sitting_man', 'll': (42.660514, 21.161312), 'yaw': 200.0},
+            # Burri i Ulur, the bronze of a man sitting cross-legged, after
+            # Faik Rexhepi in the 1990 protests. It sits on the boulevard
+            # (OSM node 14420807970, 185 m from the lap); the game moves it to
+            # Luan Haradinaj's pavement 20 m before NEWBORN, facing the road.
+            {'id': 'sitting_man', 'll': (42.660292, 21.158073), 'yaw': -128.9, 'clear_half': (3, 3)},
             # Skanderbeg on his horse at the head of the boulevard.
             {'id': 'prishtine_skanderbeg', 'll': (42.663450, 21.163750), 'yaw': 180.0, 'clear_half': (5, 5)},
         ],

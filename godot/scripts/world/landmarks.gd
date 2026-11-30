@@ -259,6 +259,7 @@ func load_anchors(anchors: Array, terrain: Terrain = null, track: RaceTrack = nu
 		elif str(anchor.id) in ["national_library", "prishtine_cathedral", "newborn", "sitting_man", "grand_hotel", "sahat_kulla", "carshi_mosque", "jashar_pasha_mosque"]:
 			var prishtine := PrishtineLandmarks.new()
 			prishtine.name = "PrishtineLandmarks"
+			prishtine.track = track
 			root.add_child(prishtine)
 			prishtine.build(str(anchor.id), terrain)
 		elif str(anchor.id) == "prishtine_skanderbeg":

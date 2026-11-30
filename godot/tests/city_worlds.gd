@@ -679,17 +679,27 @@ func _test_prishtine(scene: RaceScene) -> void:
 	var paint := (newborn.get_node("newborn_Letters") as MeshInstance3D).material_override as StandardMaterial3D
 	assert(paint.albedo_texture.resource_path.ends_with("newborn_signatures.png"), "the letters are covered in signatures")
 	var sitter: PrishtineLandmarks = built.sitting_man
-	assert(sitter.top < 1.5 and sitter.get_node_or_null("sitting_man_Bronze") != null, "Burri i Ulur sits in bronze on the paving")
+	var bronze := sitter.get_node_or_null("SittingManBronze") as Node3D
+	var bronze_mesh := (bronze if bronze is MeshInstance3D else bronze.find_children("*", "MeshInstance3D", true, false)[0]) as MeshInstance3D
+	var bronze_mat := bronze_mesh.material_override as StandardMaterial3D
+	assert(bronze_mat != null and bronze_mat.vertex_color_use_as_albedo and bronze_mat.metallic > 0.5, "Burri i Ulur is cast in bronze")
+	for piece: PrishtineLandmarks in [sitter, newborn]:
+		var root := piece.get_parent() as Node3D
+		var road_y := scene.track.pos(scene.track.locate_xz(root.global_position.x, root.global_position.z).x, 0.0).y
+		assert(root.global_position.y + piece.top > road_y + 1.5, "%s stands clear above the road's barrier" % root.name)
 	var cathedral: PrishtineLandmarks = built.prishtine_cathedral
 	assert(cathedral.top > 55.0, "the cathedral's bell tower")
 	assert(marks.get_node_or_null("prishtine_skanderbeg/SkanderbegBronze") != null, "Skanderbeg at the head of the boulevard")
 	var sign := built.grand_hotel.find_child("HotelSign", true, false) as Label3D
 	assert(sign != null and sign.text == Data.t("sign.grand_hotel"), "the Grand Hotel's roof sign")
 	# Landmarks beside the road stand clear of it and in sight of it.
-	for id in ["national_library", "prishtine_cathedral", "newborn", "grand_hotel", "carshi_mosque"]:
+	for id in ["national_library", "prishtine_cathedral", "newborn", "sitting_man", "grand_hotel", "carshi_mosque"]:
 		var at := ((built[id] as Node3D).get_parent() as Node3D).global_position
 		var gap := scene.track.dist_to(at.x, at.z)
 		assert(gap > scene.track.half_w + 4.0 and gap < 230.0, "%s off the road, in sight of it (%.0f m)" % [id, gap])
+	for id in ["newborn", "sitting_man"]:
+		var kerb_side := ((built[id] as Node3D).get_parent() as Node3D).global_position
+		assert(scene.track.dist_to(kerb_side.x, kerb_side.z) < 16.0, "%s stands right by Luan Haradinaj" % id)
 	print("PRISHTINE: ", snappedf(scene.track.L, 1.0), " m lap; library ", library.domes, " domes; cathedral top ",
 		snappedf(cathedral.top, 0.1), " m")
 

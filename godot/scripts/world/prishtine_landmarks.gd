@@ -11,7 +11,7 @@ extends Node3D
 ##   "newborn"  NEWBORN (2008): seven free-standing block letters on a dark
 ##       blue platform, yellow and covered in signatures.
 ##   "sitting_man"  Burri i Ulur: the bronze of a man sitting cross-legged,
-##       his cheek in his hand, after the 1990 protests.
+##       after the 1990 protests, from a scanned-quality model.
 ##   "grand_hotel"  Grand Hotel Prishtina: the banded slab on its podium
 ##       with the red sign on the roof.
 ##   "sahat_kulla"  The Clock Tower: a stone shaft, the clock storey, the
@@ -33,6 +33,9 @@ const NEWBORN_YELLOW := Color("#f3c20f")
 const SIGN_RED := Color("#e0262f")
 
 var _terrain: Terrain
+## The race road, when known: roadside pieces (NEWBORN, Burri i Ulur) stand
+## at its level, where the ground beside it falls away down an embankment.
+var track: RaceTrack
 var _stone: SurfaceTool     # ashlar walls (mosques, tower, plinths)
 var _plaster: SurfaceTool   # smooth rendered walls
 var _roof: SurfaceTool      # clay tiles
@@ -92,6 +95,35 @@ func _ground(x: float, z: float) -> float:
 		return 0.0
 	var world := parent.transform * Vector3(x, 0.0, z)
 	return _terrain.height_at(world.x, world.z) - parent.position.y
+
+
+## Height of the race road nearest this landmark, in the local frame; the
+## ground at the anchor when there is no track.
+func _road_level() -> float:
+	var parent := get_parent() as Node3D
+	if track == null or parent == null:
+		return _ground(0, 0)
+	var at := parent.position
+	var best := 0.0
+	var nearest := INF
+	var s := 0.0
+	while s < track.L:
+		var p := track.pos(s, 0.0)
+		var gap := Vector2(p.x - at.x, p.z - at.z).length_squared()
+		if gap < nearest:
+			nearest = gap
+			best = s
+		s += 3.0
+	return track.pos(best, 0.0).y - parent.position.y
+
+
+## Highest ground under a rectangle of half size `half` round `c`.
+func _high(half: Vector2, c := Vector2.ZERO) -> float:
+	var g := -INF
+	for x: float in [-half.x, 0.0, half.x]:
+		for z: float in [-half.y, 0.0, half.y]:
+			g = maxf(g, _ground(c.x + x, c.y + z))
+	return g
 
 
 ## Lowest ground under a rectangle of half size `half` round `c`.
@@ -280,14 +312,15 @@ func _slope_roof(hi: Vector3, lo: Vector3, length: float) -> void:
 
 # ---------------------------------------------------------------- NEWBORN
 ## NEWBORN as it stands: seven free-standing letters in a heavy sans-serif,
-## 3.2 m tall and 0.9 m deep, side by side on a dark blue platform with
+## 4.2 m tall and 1.15 m deep (the game's is a third larger than the real
+## one, so it reads at racing speed), side by side on a dark blue platform with
 ## small floodlights, painted yellow and covered in signatures
 ## (assets/textures/newborn_signatures.png, tools/build_newborn_signatures.py).
-const LETTER_H := 3.2
-const LETTER_DEPTH := 0.9
-const STROKE := 0.72
-const LETTER_GAP := 0.28
-const LETTER_WIDTHS := {"N": 2.35, "E": 1.85, "W": 3.05, "B": 2.15, "O": 2.5, "R": 2.25}
+const LETTER_H := 4.2
+const LETTER_DEPTH := 1.15
+const STROKE := 0.94
+const LETTER_GAP := 0.36
+const LETTER_WIDTHS := {"N": 3.05, "E": 2.4, "W": 3.95, "B": 2.8, "O": 3.25, "R": 2.9}
 const PLATFORM := Color("#26324a")
 ## Metres of letter one repeat of the signature texture covers.
 const SIGNATURE_METRES := 1.6
@@ -302,13 +335,17 @@ func _newborn() -> void:
 	for ch in word:
 		total += float(LETTER_WIDTHS.get(ch, 2.2))
 	var floor_y := _low(Vector2(total * 0.5 + 1.5, 2.0))
-	var plinth := _ground(0, 0) - floor_y + 0.12
-	ArchKit.box(_flat, Vector3(0, floor_y + plinth * 0.5, 0), Vector3(total + 2.4, plinth, 3.2), PLATFORM, Basis.IDENTITY, false)
-	var y0 := floor_y + plinth
+	# Stone up to the road's level (the bank falls away from it here), then
+	# the dark blue platform.
+	var deck := maxf(_ground(0, 0), _road_level())
+	if deck - floor_y > 0.05:
+		ArchKit.box(_stone, Vector3(0, (floor_y + deck) * 0.5, 0), Vector3(total + 2.6, deck - floor_y, 3.8), STONE_DARK, Basis.IDENTITY, false)
+	ArchKit.box(_flat, Vector3(0, deck + 0.06, 0), Vector3(total + 2.4, 0.12, 3.6), PLATFORM, Basis.IDENTITY, false)
+	var y0 := deck + 0.12
 	# Floodlights along the front edge of the platform.
 	for k in 8:
 		var x := -total * 0.5 + total * (k + 0.5) / 8.0
-		ArchKit.box(_flat, Vector3(x, y0 + 0.08, -1.35), Vector3(0.22, 0.16, 0.18), METAL)
+		ArchKit.box(_flat, Vector3(x, y0 + 0.08, -1.55), Vector3(0.22, 0.16, 0.18), METAL)
 	var left := 0.0
 	for ch in word:
 		var w := float(LETTER_WIDTHS.get(ch, 2.2))
@@ -430,85 +467,47 @@ func _prism(outline: Array) -> void:
 
 
 # ---------------------------------------------------------------- Burri i Ulur
-## "Burri i Ulur" (The Sitting Man): a life-size bronze on the boulevard's
-## paving after Hazir Reka's photograph of Faik Rexhepi, who sat down
-## cross-legged in front of the police in the 1990 protests. Built from
-## smooth bronze volumes: crossed legs, the jacket over a bowed back, one
-## elbow on a knee with the cheek in the hand, the other hand on the ground.
-const BRONZE := Color("#6f5428")
-## Worn bright where hands touch it: knees, feet, head.
-const BRONZE_POLISHED := Color("#c39a4f")
-var _bronze: SurfaceTool
-
-
-## A smooth ellipsoid turned by `basis`, radii along its local axes.
-func _ellipsoid(c: Vector3, radii: Vector3, basis: Basis, col: Color, rings := 9, sides := 14) -> void:
-	_bronze.set_color(col)
-	for i in rings:
-		for k in sides:
-			var quad := []
-			for corner in [[i, k], [i, k + 1], [i + 1, k + 1], [i + 1, k]]:
-				var th: float = PI * corner[0] / rings
-				var ph: float = TAU * corner[1] / sides
-				quad.append(Vector3(sin(th) * cos(ph), cos(th), sin(th) * sin(ph)))
-			for j in [0, 2, 1, 0, 3, 2]:
-				var u: Vector3 = quad[j]
-				_bronze.set_normal((basis * (u / radii)).normalized())
-				_bronze.add_vertex(c + basis * (u * radii))
-
-
-## A limb from a to b: an ellipsoid along the segment, `r` thick (and
-## `flat` of that across, for a flattened forearm or a jacket sleeve).
-func _limb(a: Vector3, b: Vector3, r: float, col := BRONZE, flat := 1.0) -> void:
-	var axis := b - a
-	var y := axis.normalized()
-	var x := y.cross(Vector3.UP if absf(y.dot(Vector3.UP)) < 0.95 else Vector3.RIGHT).normalized()
-	var z := x.cross(y)
-	_ellipsoid((a + b) * 0.5, Vector3(r, axis.length() * 0.5 + r * 0.55, r * flat), Basis(x, y, z), col)
+## "Burri i Ulur" (The Sitting Man): a life-size bronze of a man sitting
+## cross-legged, after Hazir Reka's photograph of Faik Rexhepi, who sat down
+## in front of the police in the 1990 protests. The figure is a scanned-
+## quality model in bronze (assets/landmarks/burri_i_ulur.glb,
+## tools/build_sitting_man.py), its patina baked into the vertex colours.
+## The game moves it from the boulevard to Luan Haradinaj's pavement and
+## makes it 1.8 times life size, on a granite plinth that lifts it
+## over the roadside barrier, so it reads from a passing car.
+const SITTING_MAN_PLINTH := 0.8
+const SITTING_MAN_SCALE := 1.8
 
 
 func _sitting_man() -> void:
-	_bronze = ArchKit.begin()
-	_bronze.set_uv(Vector2.ZERO)
-	var y := _ground(0, 0) + 0.02
-	var up := Vector3.UP
-	var p := func(x: float, h: float, z: float) -> Vector3: return Vector3(x, y + h, z)
-	# He faces -Z. Hips and the crossed legs: right shin over the left.
-	_ellipsoid(p.call(0, 0.14, 0.05), Vector3(0.21, 0.12, 0.17), Basis.IDENTITY, BRONZE)
-	_limb(p.call(-0.12, 0.13, 0.02), p.call(-0.3, 0.16, -0.3), 0.085)            # left thigh
-	_limb(p.call(-0.3, 0.16, -0.32), p.call(0.12, 0.08, -0.4), 0.065)            # left shin
-	_limb(p.call(0.12, 0.13, 0.02), p.call(0.31, 0.2, -0.29), 0.085)             # right thigh
-	_limb(p.call(0.31, 0.21, -0.31), p.call(-0.12, 0.15, -0.44), 0.065)          # right shin
-	_ellipsoid(p.call(0.33, 0.21, -0.31), Vector3(0.07, 0.07, 0.07), Basis.IDENTITY, BRONZE_POLISHED)   # knees
-	_ellipsoid(p.call(-0.31, 0.16, -0.32), Vector3(0.07, 0.07, 0.07), Basis.IDENTITY, BRONZE_POLISHED)
-	_limb(p.call(0.14, 0.05, -0.42), p.call(0.24, 0.05, -0.47), 0.045, BRONZE_POLISHED)   # feet
-	_limb(p.call(-0.15, 0.12, -0.46), p.call(-0.26, 0.1, -0.5), 0.045, BRONZE_POLISHED)
-	# The back bowed forward under the jacket, the collar, the shoulders.
-	var lean := Basis(Vector3.RIGHT, -0.5)
-	_ellipsoid(p.call(0, 0.4, -0.04), Vector3(0.19, 0.24, 0.11), lean, BRONZE)
-	_ellipsoid(p.call(0, 0.27, 0.03), Vector3(0.2, 0.12, 0.13), lean, BRONZE)               # jacket hem
-	_ellipsoid(p.call(0, 0.56, -0.14), Vector3(0.21, 0.075, 0.11), lean, BRONZE)            # shoulders
-	_limb(p.call(0, 0.59, -0.17), p.call(0.02, 0.63, -0.21), 0.05)                          # neck
-	# The head bowed into the right hand, polished by visitors.
-	_ellipsoid(p.call(0.05, 0.71, -0.27), Vector3(0.095, 0.12, 0.11), Basis(Vector3.BACK, -0.25) * Basis(Vector3.RIGHT, 0.35), BRONZE_POLISHED)
-	_ellipsoid(p.call(0.04, 0.69, -0.37), Vector3(0.022, 0.035, 0.03), Basis.IDENTITY, BRONZE_POLISHED)   # nose
-	# Right arm: elbow on the right knee, hand up to the cheek.
-	_limb(p.call(0.2, 0.55, -0.14), p.call(0.26, 0.3, -0.3), 0.065)
-	_limb(p.call(0.26, 0.3, -0.3), p.call(0.14, 0.62, -0.3), 0.055, BRONZE, 0.8)
-	_ellipsoid(p.call(0.13, 0.66, -0.3), Vector3(0.05, 0.075, 0.035), Basis(Vector3.BACK, 0.35), BRONZE_POLISHED)
-	# Left arm: down past the knee, the hand flat on the paving.
-	_limb(p.call(-0.2, 0.55, -0.14), p.call(-0.3, 0.33, -0.2), 0.065)
-	_limb(p.call(-0.3, 0.33, -0.18), p.call(-0.36, 0.05, -0.28), 0.05, BRONZE, 0.8)
-	_ellipsoid(p.call(-0.37, 0.025, -0.33), Vector3(0.05, 0.02, 0.07), Basis.IDENTITY, BRONZE_POLISHED)
+	# The pavement beside the road can stand above the ground sampled at the
+	# anchor: rise from the lowest point to the plinth height over the highest.
+	var floor_y := _low(Vector2(1.0, 0.8))
+	var plinth := maxf(_high(Vector2(2.5, 2.5)), _road_level()) - floor_y + SITTING_MAN_PLINTH
+	ArchKit.box(_stone, Vector3(0, floor_y + plinth * 0.5, 0), Vector3(2.0, plinth, 1.6), STONE_DARK, Basis.IDENTITY, false)
+	ArchKit.box(_stone, Vector3(0, floor_y + plinth + 0.03, 0), Vector3(2.1, 0.06, 1.7), STONE, Basis.IDENTITY, false)
+	var scene: PackedScene = load("res://assets/landmarks/burri_i_ulur.glb")
+	if scene == null:
+		return
+	var figure := scene.instantiate() as Node3D
+	figure.name = "SittingManBronze"
+	figure.position = Vector3(0, floor_y + plinth + 0.06, 0)
+	figure.scale = Vector3.ONE * SITTING_MAN_SCALE
+	add_child(figure)
 	var bronze := StandardMaterial3D.new()
 	bronze.vertex_color_use_as_albedo = true
+	# The baked colours are sRGB bronze; read as linear they turn pale.
 	bronze.vertex_color_is_srgb = true
-	bronze.metallic = 0.85
-	bronze.roughness = 0.4
-	add_child(ArchKit.node(_bronze, bronze, "sitting_man_Bronze", 900.0))
-	# The boulevard's paving under him.
-	ArchKit.box(_stone, Vector3(0, y - 0.06, -0.15), Vector3(3.2, 0.12, 3.2), STONE, Basis.IDENTITY, false)
-	top = y + 0.85
+	bronze.metallic = 0.82
+	bronze.roughness = 0.38
+	# A one-mesh GLB imports with the mesh as its root: include it.
+	var meshes := figure.find_children("*", "MeshInstance3D", true, false)
+	if figure is MeshInstance3D:
+		meshes.append(figure)
+	for mesh: MeshInstance3D in meshes:
+		mesh.material_override = bronze
+		mesh.visibility_range_end = 700.0
+	top = floor_y + plinth + 0.06 + 0.92 * SITTING_MAN_SCALE
 
 
 # ---------------------------------------------------------------- Grand Hotel
