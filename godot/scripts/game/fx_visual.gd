@@ -58,6 +58,18 @@ var _wreck_next := 0
 ## step before, 1: the latest), as RenderPose draws the cars. Weapons are
 ## drawn back along their flight by the part of a tick not yet reached.
 var alpha := 1.0
+## True while the sky draws no glow (bright daylight skips the bloom pass to
+## save the phone the work): the additive halos then stand in for bloom,
+## brighter and wider, so combat effects still read as light.
+var bloomless := false:
+	set(value):
+		if value != bloomless:
+			bloomless = value
+			_apply_halo_gain()
+const BLOOMLESS_GAIN := 1.7
+const BLOOMLESS_SPREAD := 1.25
+var _halo_gain := 1.0
+var _halo_mats: Array = []   # [[material, colour at full bloom]] of the pooled halos and trails
 ## Points mode: the weapons to draw this frame, built by the arena scene.
 ## Each is {id, key (a kind in ARENA_CAPS), pos, fwd, up, threat, armed, warn, r}.
 var world_units: Array = []
@@ -166,9 +178,12 @@ func setup(p_race: Race, p_track: RaceTrack, p_car: CarVisual = null, p_cars: Ar
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	# Instance colour fades a mark as newer ones replace it.
+	mat.vertex_color_use_as_albedo = true
 	plane.material = mat
 	_skids = MultiMesh.new()
 	_skids.transform_format = MultiMesh.TRANSFORM_3D
+	_skids.use_colors = true
 	_skids.mesh = plane
 	_skids.instance_count = MAX_SKIDS
 	_skids.visible_instance_count = 0
@@ -198,6 +213,22 @@ func setup_world(caps: Dictionary = ARENA_CAPS) -> void:
 func _apply_driving_budget() -> void:
 	# Hide existing tails immediately, including when quality drops mid-drift.
 	driving.reset()
+
+
+func _collect_halos(n: Node) -> void:
+	for child in n.get_children():
+		if child.has_meta("decorative") and child is MeshInstance3D:
+			var m := (child as MeshInstance3D).material_override as StandardMaterial3D
+			if m != null and m.blend_mode == BaseMaterial3D.BLEND_MODE_ADD and not _mats.values().has(m):
+				_halo_mats.append([m, m.albedo_color])
+		_collect_halos(child)
+
+
+func _apply_halo_gain() -> void:
+	_halo_gain = BLOOMLESS_GAIN if bloomless else 1.0
+	for pair: Array in _halo_mats:
+		var base: Color = pair[1]
+		(pair[0] as StandardMaterial3D).albedo_color = Color(base.r * _halo_gain, base.g * _halo_gain, base.b * _halo_gain, base.a)
 
 
 func _apply_wreck_budget() -> void:
@@ -298,6 +329,8 @@ func _build_pools() -> void:
 	for i in WRECK_POOL:
 		_wreck_pool.append(_make_wreck())
 		_allocated_units += 1
+	_collect_halos(self)
+	_apply_halo_gain()
 	Quality.budget_changed.connect(_apply_wreck_budget)
 	_apply_wreck_budget()
 
@@ -697,6 +730,9 @@ func powerup_used(c: CarState, kind: String, back: bool) -> void:
 			stretch = Vector3(1.6, 1.0, 1.6)
 	root.visible = true
 	slot.active = true
+	# The chase camera sits right behind the player: a 5 m halo round their
+	# own car washed it in colour on every shot. Rivals keep it.
+	slot.quiet = race != null and c == race.player
 	slot.elapsed = 0.0
 	slot.duration = duration
 	slot.stretch = stretch
@@ -709,6 +745,30 @@ func powerup_used(c: CarState, kind: String, back: bool) -> void:
 	_animate_ring(slot, 0.0)
 
 
+## A pickup taken at `pos`: a ring in its colour flashes out over the ground.
+func pickup_burst(pos: Vector3, color: Color) -> void:
+	if _ring_pool.is_empty() or int(Quality.p.fx_ring_limit) <= 0:
+		return
+	var slot: Dictionary = _ring_pool[_ring_next % int(Quality.p.fx_ring_limit)]
+	_ring_next = (_ring_next + 1) % int(Quality.p.fx_ring_limit)
+	var root: Node3D = slot.root
+	var node: MeshInstance3D = slot.node
+	root.transform = Transform3D.IDENTITY
+	node.transform = Transform3D.IDENTITY
+	root.position = pos + Vector3.UP * 0.4
+	(slot.mat as StandardMaterial3D).albedo_color = Color(color.r * 2.0, color.g * 2.0, color.b * 2.0, 0.8)
+	_tint(slot.halo, color, 2.0 * _halo_gain, 1.0)
+	root.visible = true
+	slot.active = true
+	slot.elapsed = 0.0
+	slot.quiet = false
+	slot.duration = 0.35
+	slot.stretch = Vector3(2.6, 1.0, 2.6)
+	slot.from = root.position
+	slot.to = root.position + Vector3.UP * 1.2
+	_animate_ring(slot, 0.0)
+
+
 func _animate_ring(slot: Dictionary, dt: float) -> void:
 	slot.elapsed += dt
 	var k := clampf(float(slot.elapsed) / float(slot.duration), 0.0, 1.0)
@@ -717,7 +777,7 @@ func _animate_ring(slot: Dictionary, dt: float) -> void:
 	(slot.mat as StandardMaterial3D).albedo_color.a = 0.8 * (1.0 - k)
 	(slot.root as Node3D).position = (slot.from as Vector3).lerp(slot.to, eased)
 	(slot.halo as Node3D).scale = Vector3.ONE * lerpf(1.5, 5.5, eased)
-	_set_alpha(slot.halo, 1.0 - k)
+	_set_alpha(slot.halo, 0.0 if bool(slot.get("quiet", false)) else 1.0 - k)
 	slot.active = k < 1.0
 	(slot.root as Node3D).visible = bool(slot.active) and int(slot.index) < int(Quality.p.fx_ring_limit)
 
@@ -732,7 +792,7 @@ func boom(pos: Vector3, col: Color, r: float = 3.0, ttl: float = 0.45) -> void:
 		if _flashes[i].unit == unit:
 			_flashes.remove_at(i)
 	_tint(unit.core, col.lerp(Color.WHITE, 0.55), 2.2, 0.8)
-	_tint(unit.halo, col, 2.0, 1.0)
+	_tint(unit.halo, col, 2.0 * _halo_gain, 1.0)
 	_tint(unit.ring, col, 2.5, 0.9)
 	var light: OmniLight3D = unit.light
 	light.light_color = col
@@ -759,7 +819,7 @@ func _animate_flash(f: Dictionary) -> void:
 	core.scale = Vector3.ONE * (0.3 + r * 0.8 * grow)
 	_set_alpha(core, 0.8 * fade)
 	var halo: MeshInstance3D = unit.halo
-	halo.scale = Vector3.ONE * r * (1.4 + 2.2 * grow)
+	halo.scale = Vector3.ONE * r * (1.4 + 2.2 * grow) * (BLOOMLESS_SPREAD if bloomless else 1.0)
 	_set_alpha(halo, fade)
 	halo.visible = bool(Quality.p.fx_extras)
 	var ring: MeshInstance3D = unit.ring
@@ -798,10 +858,41 @@ func _wpos(s: float, d: float, y: float) -> Vector3:
 	return p
 
 
+## Rivals this close to the camera leave marks too (not on Low).
+const RIVAL_SKID_DISTANCE := 60.0
+## Seconds between re-fading every mark by its age.
+const SKID_FADE_STEP := 0.25
+var _rival_skid_previous := {}   # car id -> {side: last tyre point}
+var _skid_fade_clock := 0.0
+
+
 func _update_skids(dt: float) -> void:
-	var c := race.player
+	_skid_marks(race.player, _skid_car, _skid_previous, dt)
+	var rivals := bool(Quality.p.fx_extras)
+	for c: CarState in race.cars:
+		if c == race.player:
+			continue
+		var visual: CarVisual = _driving_visuals.get(c)
+		var near := rivals and is_instance_valid(visual) and visual.global_position.distance_squared_to(_focus) < RIVAL_SKID_DISTANCE * RIVAL_SKID_DISTANCE
+		if not near:
+			_rival_skid_previous.erase(c.id)
+			continue
+		if not _rival_skid_previous.has(c.id):
+			_rival_skid_previous[c.id] = {}
+		_skid_marks(c, visual, _rival_skid_previous[c.id], dt)
+	_skid_fade_clock += dt
+	if _skid_fade_clock >= SKID_FADE_STEP:
+		_skid_fade_clock = 0.0
+		for i in _skid_count:
+			var age := posmod(_skid_next - 1 - i, MAX_SKIDS)
+			_skids.set_instance_color(i, Color(1.0, 1.0, 1.0, 1.0 - 0.85 * float(age) / float(MAX_SKIDS)))
+
+
+## Rear-tyre marks of car `c` while it drifts or brakes hard. `previous`
+## keeps each tyre's last point (side -1 left, 1 right) between frames.
+func _skid_marks(c: CarState, visual: CarVisual, previous_points: Dictionary, dt: float) -> void:
 	if c == null or c.wreck_t > 0.0 or c.hop > 0.15 or absf(c.v) <= 10.0 or not (c.drift > 0.25 or c.braking):
-		_skid_previous.clear()
+		previous_points.clear()
 		return
 	var road := track.pos(c.s, c.d)
 	var tangent := track.tangent(c.s)
@@ -810,29 +901,30 @@ func _update_skids(dt: float) -> void:
 	for side in [-1, 1]:
 		var wheel_name := "wheel_rl" if side < 0 else "wheel_rr"
 		var pos: Vector3
-		if is_instance_valid(_skid_car) and _skid_car.wheels.has(wheel_name):
+		if is_instance_valid(visual) and visual.wheels.has(wheel_name):
 			# The wheel mesh pivot follows the rendered car, including heading/yaw.
-			pos = (_skid_car.wheels[wheel_name] as Node3D).global_position
+			pos = (visual.wheels[wheel_name] as Node3D).global_position
 		else:
 			# Tests and callers without a visual use the same approximate rear axle.
 			var forward := flat * cos(c.yaw) + normal * sin(c.yaw)
 			var right := normal * cos(c.yaw) - flat * sin(c.yaw)
 			pos = road - forward * float(c.def.size.z) * 0.33 + right * float(side) * float(c.def.size.x) * 0.36
 		pos.y = road.y + (pos - road).dot(flat) * tangent.y + 0.045
-		if _skid_previous.has(side):
-			var previous: Vector3 = _skid_previous[side]
+		if previous_points.has(side):
+			var previous: Vector3 = previous_points[side]
 			var delta := pos - previous
 			var length := delta.length()
 			# Break after a teleport or long stall rather than drawing across the map.
 			if length >= 0.3 and length <= maxf(3.0, absf(c.v) * dt * 2.5 + 1.0):
 				var basis := Basis.looking_at(-delta.normalized(), Vector3.UP) * Basis.from_scale(Vector3(1.0, 1.0, length))
 				_skids.set_instance_transform(_skid_next, Transform3D(basis, (previous + pos) * 0.5))
+				_skids.set_instance_color(_skid_next, Color.WHITE)
 				_skid_next = (_skid_next + 1) % MAX_SKIDS
 				_skid_count = mini(_skid_count + 1, MAX_SKIDS)
 				_skids.visible_instance_count = _skid_count
 			elif length < 0.3:
 				continue
-		_skid_previous[side] = pos
+		previous_points[side] = pos
 
 
 func _reset_visuals() -> void:
@@ -858,6 +950,7 @@ func _reset_visuals() -> void:
 		(unit.root as Node3D).hide()
 	world_units = []
 	_skid_previous.clear()
+	_rival_skid_previous.clear()
 	_skid_count = 0
 	_skid_next = 0
 	if _skids != null:

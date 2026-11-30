@@ -444,6 +444,7 @@ func pop(text: String) -> void:
 	_pop.text = text
 	_pop.modulate.a = 1.0
 	_pop_t = 1.1
+	ArenaHud._punch(_pop)
 
 
 func flash(col: Color, a := 0.45) -> void:
@@ -592,8 +593,12 @@ func _update_corner_caption() -> void:
 		_corner_caption.text = Data.t("hud.corner.finish", maxi(0, roundi(race.distance - player.progress)))
 		_corner_caption.modulate = UiTheme.AMBER
 		return
-	_corner_caption.text = "%s %s" % ["→" if corner.direction == "right" else "←", "%dm" % roundi(corner.distance) if float(corner.distance) > 5.0 else Data.t("hud.corner.now")]
-	_corner_caption.modulate = UiTheme.AMBER if int(corner.severity) >= 2 else Color.WHITE
+	# One arrow per step of severity, white / amber / red: a hairpin reads
+	# differently from a kink at a glance.
+	var severity := clampi(int(corner.severity), 1, 3)
+	var arrow := "→" if corner.direction == "right" else "←"
+	_corner_caption.text = "%s %s" % [arrow.repeat(severity), "%dm" % roundi(corner.distance) if float(corner.distance) > 5.0 else Data.t("hud.corner.now")]
+	_corner_caption.modulate = [Color.WHITE, UiTheme.AMBER, UiTheme.RED][severity - 1]
 
 
 ## The car ahead of `me`, `me`, and the car behind, as far as they exist.

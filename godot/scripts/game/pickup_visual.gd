@@ -13,6 +13,8 @@ var items: Array[Node3D] = []
 var _bindings: Array[Dictionary] = []
 var _by_id: Dictionary = {}
 var _t := 0.0
+## Seconds a respawned pickup takes to spring back to full size.
+const GROW_TIME := 0.35
 
 
 static func _ring_shared() -> TorusMesh:
@@ -89,7 +91,7 @@ func _make_item(id: int) -> Dictionary:
 	pad.visibility_range_end = 110.0
 	station.add_child(pad)
 	return {"id": id, "root": station, "badge": badge, "pad": pad,
-		"kind": "", "s": INF, "d": INF}
+		"kind": "", "s": INF, "d": INF, "grow": 1.0}
 
 
 func _process(dt: float) -> void:
@@ -107,9 +109,17 @@ func _process(dt: float) -> void:
 		var p: Dictionary = race.pickups[i]
 		var binding: Dictionary = _bindings[i]
 		var station: Node3D = binding.root
+		var was_shown := station.visible
 		station.visible = bool(p.alive) and bool(p.get("active", true))
 		if not station.visible:
 			continue
+		# Back on the road: the badge springs up instead of blinking in.
+		if not was_shown:
+			binding.grow = 0.0
+		binding.grow = minf(1.0, float(binding.grow) + dt / GROW_TIME)
+		var g := float(binding.grow)
+		var spring := 1.0 + sin(g * PI) * 0.25 if g < 1.0 else 1.0
+		station.scale = Vector3.ONE * maxf(0.05, minf(g * 1.6, 1.0) * spring)
 		var badge: Sprite3D = binding.badge
 		if binding.kind != p.type:
 			badge.texture = PowerupIcons.texture(p.type)

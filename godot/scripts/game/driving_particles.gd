@@ -5,8 +5,11 @@ extends RefCounted
 const Trail = preload("res://scripts/game/exhaust_trail.gd")
 var trails: Array[Trail] = []
 const KINDS := ["smoke", "exhaust", "spray", "scrape", "debris"]
-const AMOUNTS := {"smoke": 7, "exhaust": 4, "spray": 5, "scrape": 5, "debris": 3}
-const LIFETIMES := {"smoke": 0.52, "exhaust": 0.16, "spray": 0.4, "scrape": 0.19, "debris": 0.32}
+const AMOUNTS := {"smoke": 12, "exhaust": 4, "spray": 5, "scrape": 5, "debris": 3}
+const LIFETIMES := {"smoke": 0.8, "exhaust": 0.16, "spray": 0.4, "scrape": 0.19, "debris": 0.32}
+## Tyre smoke and spray are unshaded: dim them with the scene's light, or
+## they glow at night (set_light).
+var _lit_mats: Array[StandardMaterial3D] = []
 var pools := {}
 var allocated := 0
 var _idle := true
@@ -26,7 +29,7 @@ func _init(parent: Node3D, caps: Dictionary, texture: Texture2D) -> void:
 		pools[kind] = []
 		var mesh: PrimitiveMesh = QuadMesh.new()
 		match kind:
-			"smoke": mesh.size = Vector2.ONE * 0.85
+			"smoke": mesh.size = Vector2.ONE * 1.05
 			"scrape":
 				mesh = BoxMesh.new()
 				mesh.size = Vector3(0.019, 0.19, 0.019)
@@ -43,6 +46,8 @@ func _init(parent: Node3D, caps: Dictionary, texture: Texture2D) -> void:
 		mat.albedo_texture = texture
 		if kind == "smoke":
 			mat.albedo_texture = _smoke_texture()
+		if kind in ["smoke", "spray"]:
+			_lit_mats.append(mat)
 		if kind in ["scrape", "debris"]:
 			mat.billboard_mode = BaseMaterial3D.BILLBOARD_DISABLED
 			mat.albedo_texture = null
@@ -126,6 +131,11 @@ static func _smoke_texture() -> Texture2D:
 			image.set_pixel(x, y, Color(1.0, 1.0, 1.0, density * (0.7 + 0.3 * cloud)))
 	image.generate_mipmaps()
 	return ImageTexture.create_from_image(image)
+
+## 1 in daylight, lower at night: how bright unlit smoke and spray look.
+func set_light(level: float) -> void:
+	for mat in _lit_mats:
+		mat.albedo_color = Color(level, level, level)
 
 func reset() -> void:
 	if _idle:

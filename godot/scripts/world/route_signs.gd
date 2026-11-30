@@ -12,6 +12,10 @@ const STEP := 1.0            # metres between band vertices, along the road cent
 const BOTTOM := 0.55         # band height above the ground
 const TOP := 1.75
 const CHEVRON := 1.4         # metres of band per chevron
+const CHEVRON_HAIRPIN := 1.0 # tighter chevrons on the hardest bends
+## Board colour by RouteGuide severity (1 gentle .. 3 hairpin); alpha sets
+## how fast the chase lights run.
+const SEVERITY_TINT := {1: Color(1.0, 0.7, 0.08, 0.0), 2: Color(1.0, 0.38, 0.04, 0.4), 3: Color(0.95, 0.08, 0.06, 0.9)}
 const POST_EVERY := 10.0
 
 var band: MeshInstance3D
@@ -71,11 +75,14 @@ func build(track: RaceTrack, guide: Guide, height_at := Callable(), views: Array
 				p.y = maxf(p.y, float(height_at.call(p.x, p.z)))
 			points.append(p)
 		# A strip of quads; u runs along the race direction in chevrons.
+		var severity := clampi(int(turn.get("severity", 1)), 1, 3)
+		var tint: Color = SEVERITY_TINT[severity]
+		var chevron := CHEVRON_HAIRPIN if severity == 3 else CHEVRON
 		var u := 0.0
 		for i in count - 1:
 			var a := points[i]
 			var b := points[i + 1]
-			var next_u := u + a.distance_to(b) / CHEVRON
+			var next_u := u + a.distance_to(b) / chevron
 			if not shown[i] or not shown[i + 1] or a.distance_to(b) > STEP * 4.0:
 				u = next_u
 				continue
@@ -83,6 +90,7 @@ func build(track: RaceTrack, guide: Guide, height_at := Callable(), views: Array
 			var uvs := [Vector2(u, 1.0), Vector2(next_u, 1.0), Vector2(next_u, 0.0), Vector2(u, 0.0)]
 			var normal := (b - a).cross(Vector3.UP).normalized()
 			for k in [0, 1, 2, 0, 2, 3]:
+				st.set_color(tint)
 				st.set_normal(normal)
 				st.set_uv(uvs[k])
 				st.add_vertex(quad[k])

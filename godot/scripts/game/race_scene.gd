@@ -81,6 +81,8 @@ var _seen_tip := false
 var _tilt_missing_t := 0.0
 ## Key in Settings.seen_pws for the one-time "hold to drop" tip.
 const DISCARD_TIP := "_discard_tip"
+## Explosion radius and seconds by what went off (FxVisual.boom).
+const BOOM_SIZES := {"bolt": [1.6, 0.3], "eagle": [3.4, 0.5], "mine": [3.0, 0.5], "shock": [2.2, 0.4], "barge": [6.0, 0.5]}
 ## Online race (plan 7.3): the lockstep driver, null when racing alone.
 var net: NetRace = null
 var _net_closed_t := -1.0
@@ -811,6 +813,8 @@ func _process(dt: float) -> void:
 		cars[i].apply_state(race.cars[i], track, dt, pose)
 	# Weapons are drawn at the same point between two steps as the cars.
 	effects.alpha = clampf(acc / DT, 0.0, 1.0) if state in ["race", "finish"] else 1.0
+	effects.bloomless = not sky.env.glow_enabled
+	effects.driving.set_light(lerpf(1.0, 0.32, sky.night))
 	CarVisual.update_headlight_budget(cars, cam.global_position)
 	var view_pose := {}
 	if state in ["race", "finish"]:
@@ -885,14 +889,20 @@ func _events() -> void:
 	for e in race.take_events():
 		var c: CarState = e.get("car")
 		_tutorial_event(e)
-		if e.t in ["boom", "zap", "barge", "repair"]:
+		if e.t in ["boom", "zap", "barge"]:
 			var s_pos: float = float(e.get("s", c.s if c != null else 0.0))
 			var d_pos: float = float(e.get("d", c.d if c != null else 0.0))
-			var kind: String = str(e.get("kind", e.t))
+			var kind: String = "shock" if e.t == "zap" else str(e.get("kind", e.t))
 			var color := Color.html(Data.PW[kind].col) if Data.PW.has(kind) else Color(1, 0.5, 0.15)
-			effects.boom(_wpos(s_pos, d_pos, 0.7), color, 3.0)
+			# Size follows the blow: a bolt pops, an eagle or a mine blasts, a
+			# barge's ring spreads to its 15 m reach (0.6 + 2.4 r).
+			var size: Array = BOOM_SIZES.get(kind, [3.0, 0.45])
+			effects.boom(_wpos(s_pos, d_pos, 0.7), color, float(size[0]), float(size[1]))
 		match e.t:
 			"pickup":
+				var taken: Dictionary = e.get("p", {})
+				if not taken.is_empty() and _near_vol(float(taken.s)) > 0.3:
+					effects.pickup_burst(_wpos(float(taken.s), float(taken.d)), Color.html(Data.PW[e.type].col))
 				if c == player:
 					hud.animate_pickup(str(e.type), int(e.get("slot", player.slots.size() - 1)))
 					Sfx.play("pickup", "Pickups", -3.0)
@@ -934,6 +944,13 @@ func _events() -> void:
 					hud.pop("+%d" % pts)
 			"blocked":
 				Sfx.play_at("shield", _wpos(c.s, c.d, 0.8), "Pickups", _vol_db(_near_vol(c.s) * 0.6))
+				if str(e.get("why", "shield")) == "shield":
+					var guarded := cars[race.cars.find(c)]
+					var by_car: CarState = e.get("by")
+					var blow := Vector3.ZERO
+					if by_car != null and by_car != c:
+						blow = guarded.global_position - cars[race.cars.find(by_car)].global_position
+					guarded.shield_hit(blow)
 				if c == player:
 					hud.feed(Data.t("race.blocked.shield") if str(e.get("why", "shield")) == "shield" else Data.t("race.blocked.recovery"), Color.html(Data.PW.shield.col))
 				elif e.by == player:

@@ -401,6 +401,8 @@ func _stripes() -> ImageTexture:
 	for x in 64:
 		for y in 16:
 			image.set_pixel(x, y, Color(0.92, 0.16, 0.24) if (x + y) % 32 < 16 else Color(0.94, 0.94, 0.94))
+	# Mipmapped: unfiltered, the stripes shimmer along the far wall.
+	image.generate_mipmaps()
 	return ImageTexture.create_from_image(image)
 
 
@@ -655,6 +657,10 @@ func _events() -> void:
 		match str(e.t):
 			"score":
 				var victim: ArenaCar = e.victim
+				if bool(e.get("guarded", false)):
+					# A ram into a spiked shield: it ripples where the rammer struck.
+					var d2: Vector2 = e.dir
+					cars[arena.cars.find(victim)].shield_hit(Vector3(d2.x, 0.0, d2.y))
 				Sfx.play_at("impact_hard" if float(e.imp) > 10.0 else "impact_soft", _at(e), "Impacts", -2.0)
 				if c == player:
 					hud.pop("+%d" % int(e.pts))
@@ -690,8 +696,13 @@ func _events() -> void:
 					Sfx.play("pickup", "Pickups", -3.0)
 					hud.feed("+ " + Data.pw_name(str(e.type)), Data.pw_col(str(e.type)))
 				pads[arena.pickups.find(e.p)].visible = false
+				effects.pickup_burst(Vector3(float(e.p.x), Arena.ground(Vector2(float(e.p.x), float(e.p.z))), float(e.p.z)), Data.pw_col(str(e.type)))
 			"pickup_back":
-				pads[arena.pickups.find(e.p)].texture = PowerupIcons.texture(str(e.p.type))
+				var pad := pads[arena.pickups.find(e.p)]
+				pad.texture = PowerupIcons.texture(str(e.p.type))
+				# Springs up in place instead of blinking in.
+				pad.scale = Vector3.ONE * 0.05
+				pad.create_tween().tween_property(pad, "scale", Vector3.ONE, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 			"fire":
 				var sound: String = {"ram": "barge", "nitro": "nitro", "shield": "shield", "repair": "repair", "eagle": "fire_eagle",
 					"bolt": "fire_bolt", "cluster": "fire_bolt", "barge": "barge", "mine": "mine_drop", "oil": "mine_drop", "shock": "zap"}.get(str(e.type), "fire_bolt")
@@ -727,6 +738,9 @@ func _events() -> void:
 					hud.feed(Data.t("arena.weapon_hit", [Data.pw_name(str(e.kind)), c.name, int(e.pts)]), Data.pw_col(str(e.kind)))
 			"blocked":
 				Sfx.play_at("shield", _at(e), "Pickups", -6.0)
+				var guarded: CarVisual = cars[arena.cars.find(c)]
+				var by_car: ArenaCar = e.get("by")
+				guarded.shield_hit(guarded.global_position - cars[arena.cars.find(by_car)].global_position if by_car != null and by_car != c else Vector3.ZERO)
 				if c == player:
 					hud.feed(Data.t("race.blocked.shield"), Data.pw_col("shield"))
 			"boom":

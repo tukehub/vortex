@@ -165,8 +165,9 @@ func setup(p_arena: Arena, p_player: ArenaCar) -> void:
 	_pop.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	_pop.offset_left = -300
 	_pop.offset_right = 300
-	_pop.offset_top = 30
-	_pop.offset_bottom = 100
+	# Above the centre messages, clear of the player's car below the middle.
+	_pop.offset_top = -235
+	_pop.offset_bottom = -165
 	_pop.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_pop.modulate.a = 0.0
 	add_child(_pop)
@@ -216,6 +217,14 @@ func pop(text: String) -> void:
 	_pop.text = text
 	_pop.modulate.a = 1.0
 	_pop_t = 1.0
+	_punch(_pop)
+
+
+## A label lands big and settles: points feel like they hit.
+static func _punch(label: Control) -> void:
+	label.pivot_offset = label.size * 0.5
+	label.scale = Vector2.ONE * 1.45
+	label.create_tween().tween_property(label, "scale", Vector2.ONE, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
 func flash(col: Color, alpha := 0.4) -> void:

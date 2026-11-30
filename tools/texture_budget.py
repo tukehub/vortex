@@ -21,7 +21,10 @@ ROOT = Path(__file__).resolve().parents[1]
 GODOT = ROOT / 'godot'
 
 # Drawn in 2D (UI, HUD, launcher): lossless is right for them.
-FLAT = re.compile(r'^assets/(ui|powerups|fonts)/|^assets/icon(_192)?\.png$')
+FLAT = re.compile(r'^assets/(ui|fonts)/|^assets/icon(_192)?\.png$')
+# Power-up symbols: crisp lossless in the HUD, but also billboards on the road
+# up to 155 m away, where they shimmer without mipmaps.
+SYMBOLS = re.compile(r'^assets/powerups/')
 # Data maps where block compression would smear the weights; lossless with
 # mipmaps keeps them exact and still cache-friendly.
 DATA = re.compile(r'^assets/cities/[^/]+/(splat|ground_macro)\.png$')
@@ -43,6 +46,8 @@ def wanted(rel: str) -> dict:
     """Import parameters a texture must have; empty when anything goes."""
     if FLAT.search(rel) or UNSHIPPED.search(rel):
         return {}
+    if SYMBOLS.search(rel):
+        return {'mipmaps/generate': 'true'}
     if DATA.search(rel):
         return {'mipmaps/generate': 'true'}
     if BACKDROP.search(rel):

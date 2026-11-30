@@ -21,6 +21,12 @@ const KICK_SPRING := 150.0       # the kick swings back like a damped spring
 const KICK_DAMPING := 9.0
 const KICK_SPEED := 9.0          # m/s of camera travel per unit of kick
 const KICK_LIMIT := 1.5
+## Looking into a bend: the aim swings toward the road LOOK_AHEAD metres on,
+## by up to LOOK_INTO_TURN of the way, as the road ahead curves harder, so
+## the apex comes into view before the car turns in.
+const LOOK_AHEAD := 24.0
+const LOOK_INTO_TURN := 0.45
+const LOOK_BEND_GAIN := 30.0     # |curvature| (1/m) that turns the full amount: 1/30 m
 
 var track: RaceTrack
 var look := Vector3.ZERO
@@ -43,6 +49,7 @@ var _cam_psi := 0.0
 var _cam_slope := 0.0
 var _cam_back := CHASE_BACK
 var _kick_v := Vector2.ZERO
+var _look_turn := 0.0
 
 
 func setup(p_track: RaceTrack) -> void:
@@ -120,7 +127,12 @@ func follow(c: CarState, dt: float, pose: Dictionary = {}) -> void:
 	_cam_slope = lerpf(_cam_slope, tg.y, kl)
 	var p := track.pos(s - _cam_back + kick.y, _cam_d + kick.x)
 	p.y += CHASE_HEIGHT + _cam_hop * 0.5
-	look = Vector3(car.x - sin(_cam_psi) * 12.0, car.y + 1.0 + _cam_slope * 12.0, car.z + cos(_cam_psi) * 12.0)
+	var bend := 0.0
+	for x in [14.0, 22.0, 30.0]:
+		bend = maxf(bend, absf(track.curv(s + x)))
+	bend = clampf(bend * LOOK_BEND_GAIN, 0.0, 1.0)
+	_look_turn = bend if snap else lerpf(_look_turn, bend, 1.0 - exp(-dt * 2.5))
+	look = into_turn(Vector3(car.x - sin(_cam_psi) * 12.0, car.y + 1.0 + _cam_slope * 12.0, car.z + cos(_cam_psi) * 12.0), track, s, d, _look_turn)
 	global_position = p
 	if not p.is_equal_approx(look):
 		look_at(look, Vector3.UP)
@@ -128,6 +140,15 @@ func follow(c: CarState, dt: float, pose: Dictionary = {}) -> void:
 	var want := 64.0 + clampf(sp / 60.0, 0.0, 1.3) * 12.0 + (10.0 if c.nitro_t > 0.0 else 0.0)
 	fov_target += (want - fov_target) * (1.0 - exp(-dt * 4.0))
 	fov = fov_target
+
+
+## The chase camera's aim `heading_look`, swung `amount` (0..1) of
+## LOOK_INTO_TURN toward the road ahead; its height is kept.
+static func into_turn(heading_look: Vector3, p_track: RaceTrack, s: float, d: float, amount: float) -> Vector3:
+	if amount <= 0.0001:
+		return heading_look
+	var ahead := p_track.pos(s + LOOK_AHEAD, d * 0.5)
+	return heading_look.lerp(Vector3(ahead.x, heading_look.y, ahead.z), amount * LOOK_INTO_TURN)
 
 
 func _follow_first_person(c: CarState, s: float, d: float, yaw: float, hop: float, dt: float) -> void:

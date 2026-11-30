@@ -43,7 +43,7 @@ func _ready() -> void:
 	for kind in fx.driving.pools:
 		for slot: Dictionary in fx.driving.pools[kind]:
 			capacity += slot.node.amount
-	check(capacity == 102, "all driving pools including wet/dry tails have a fixed particle ceiling")
+	check(capacity == 132, "all driving pools including wet/dry tails have a fixed particle ceiling")
 	var player_visual := visuals[race.cars.find(race.player)]
 	var player_trail_found := false
 	for trail in fx.driving.trails:

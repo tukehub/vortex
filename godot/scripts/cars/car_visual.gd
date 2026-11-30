@@ -78,6 +78,9 @@ var night := 0.0
 var nitro_jets: Array[MeshInstance3D] = []
 var blink := 0.0
 var wreck_roll := 0.0
+## Extra body yaw (radians) while drifting; see DRIFT_ANGLE.
+var drift_angle := 0.0
+const DRIFT_ANGLE := 0.28
 ## Seconds since this car was wrecked (drawn only) and the way it rolls.
 var wreck_clock := 0.0
 var _wreck_dir := 0.0
@@ -165,6 +168,7 @@ func setup(p_def: Dictionary, p_color: Color, p_is_player: bool, cosmetics := {}
 	_make_contact_shadow()
 	_make_nitro()
 	_make_shield()
+	_make_damage_smoke()
 	# Every car has someone at the wheel now that the glass shows the cabin.
 	_make_finish_driver()
 	_make_headlights()
@@ -731,32 +735,41 @@ func _make_halos() -> void:
 	_update_lamps()
 
 
+## The shield's shell: an ellipsoid that hugs the body, drawn by
+## car_shield.gdshader (rim glow, hexagon lattice, ripple where a blow struck).
+const SHIELD_SHADER := preload("res://shaders/car_shield.gdshader")
+const SHIELD_RIPPLE_TIME := 0.45
+var _shield_hit := 2.0
+
+
 func _make_shield() -> void:
 	shield = MeshInstance3D.new()
 	var sm := SphereMesh.new()
 	var sz: Vector3 = def.size
-	sm.radius = maxf(sz.z, sz.x) * 0.62
-	sm.height = sm.radius * 2.0
-	sm.radial_segments = 24
-	sm.rings = 12
+	sm.radius = 1.0
+	sm.height = 2.0
+	sm.radial_segments = 32
+	sm.rings = 16
 	shield.mesh = sm
-	var m := StandardMaterial3D.new()
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.albedo_color = Color(0.6, 0.95, 1.5, 0.22)
-	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	m.emission_enabled = true
-	m.emission = Color(0.5, 0.75, 1.0)
-	m.emission_energy_multiplier = 1.6
-	m.rim_enabled = true
-	m.rim = 1.0
-	m.rim_tint = 0.2
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.cull_mode = BaseMaterial3D.CULL_FRONT
+	var m := ShaderMaterial.new()
+	m.shader = SHIELD_SHADER
 	shield.material_override = m
-	shield.position = Vector3(0, sz.y * 0.5, 0)
+	shield.position = Vector3(0, sz.y * 0.45, 0)
+	shield.scale = Vector3(sz.x * 0.5 + 0.45, sz.y * 0.5 + 0.4, sz.z * 0.5 + 0.55)
 	shield.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	shield.visible = false
 	add_child(shield)
+
+
+## A blow the shield stopped, travelling along `world_dir` (world space):
+## a ripple runs over the shell from where it struck.
+func shield_hit(world_dir: Vector3) -> void:
+	if shield == null:
+		return
+	var from := -world_dir if world_dir.length_squared() > 0.0001 else global_basis.z
+	var local := (shield.global_basis.inverse() * from)
+	(shield.material_override as ShaderMaterial).set_shader_parameter("hit_dir", local.normalized() if local.length_squared() > 0.0001 else Vector3.FORWARD)
+	_shield_hit = 0.0
 
 
 func _make_headlights() -> void:
@@ -856,6 +869,11 @@ func apply_state(c: CarState, track: RaceTrack, dt: float, pose: Dictionary = {}
 	var yaw_g := atan2(-t.x, -t.z) - float(pose.get("yaw", c.yaw))
 	if c.spin_t > 0.0:
 		yaw_g += spin_offset(c.spin_t, c.spin_dir)
+	# A drift swings the tail out: the body points further into the bend
+	# than the car travels (drawn only; the simulation's heading is its path).
+	var slide := c.drift * signf(c.steer) * DRIFT_ANGLE if c.wreck_t <= 0.0 else 0.0
+	drift_angle = lerpf(drift_angle, slide, 1.0 - exp(-maxf(dt, 0.0) * 8.0))
+	yaw_g -= drift_angle
 	var roll := 0.0
 	var pitch := asin(clampf(t.y, -0.5, 0.5))
 	var lift := 0.0
@@ -963,6 +981,52 @@ func _wreck_pose(c: CarState, dt: float) -> Vector3:
 	return Vector3(WRECK_HOP * 4.0 * k * (1.0 - k), turn + 0.12 * wreck_roll, 0.04 * wreck_roll + 0.18 * sin(PI * k))
 
 
+## Below this share of its armour a car trails smoke from under the bonnet,
+## so anyone can see who is one blow from a wreck.
+const DAMAGE_SMOKE_HEALTH := 0.3
+var damage_smoke: CPUParticles3D
+static var _damage_puff: QuadMesh
+
+
+func _make_damage_smoke() -> void:
+	if _damage_puff == null:
+		_damage_puff = QuadMesh.new()
+		_damage_puff.size = Vector2.ONE * 0.9
+		var mat := StandardMaterial3D.new()
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+		mat.vertex_color_use_as_albedo = true
+		mat.albedo_texture = FxVisual.DrivingParticles._smoke_texture()
+		_damage_puff.material = mat
+	damage_smoke = CPUParticles3D.new()
+	damage_smoke.name = "DamageSmoke"
+	damage_smoke.mesh = _damage_puff
+	damage_smoke.amount = 10
+	damage_smoke.lifetime = 1.1
+	damage_smoke.local_coords = false
+	damage_smoke.emitting = false
+	damage_smoke.position = Vector3(0.0, def.size.y * 0.55, -def.size.z * 0.3)
+	damage_smoke.direction = Vector3.UP
+	damage_smoke.spread = 20.0
+	damage_smoke.initial_velocity_min = 1.0
+	damage_smoke.initial_velocity_max = 2.2
+	damage_smoke.gravity = Vector3(0.0, 1.0, 0.0)
+	damage_smoke.scale_amount_min = 0.6
+	damage_smoke.scale_amount_max = 1.4
+	var grow := Curve.new()
+	grow.add_point(Vector2(0.0, 0.4))
+	grow.add_point(Vector2(1.0, 1.0))
+	damage_smoke.scale_amount_curve = grow
+	var soot := Gradient.new()
+	soot.set_color(0, Color(0.12, 0.11, 0.1, 0.0))
+	soot.set_color(1, Color(0.3, 0.3, 0.3, 0.0))
+	soot.add_point(0.15, Color(0.14, 0.13, 0.12, 0.6))
+	damage_smoke.color_ramp = soot
+	damage_smoke.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(damage_smoke)
+
+
 ## Points mode: build the ram charge's plough. Shown while `ram_t` runs.
 func enable_ram() -> void:
 	if ram_fx != null:
@@ -1042,12 +1106,20 @@ func _animate(c: CarState, dt: float, lateral_accel: float, full_lock := -1.0) -
 	for jet in nitro_jets:
 		jet.visible = c.nitro_t > 0.0 and c.wreck_t <= 0.0 and not c.finished
 	shield.visible = c.shield_t > 0.0
+	_shield_hit = minf(_shield_hit + dt / SHIELD_RIPPLE_TIME, 2.0)
 	if shield.visible:
-		# Energy shell: a quick shimmer over a slower breathing pulse.
+		# Fades in when raised; in its last 1.5 s it flickers so everyone
+		# can see it is about to drop.
 		var now := Time.get_ticks_msec() * 0.001
-		var a := 0.2 + 0.07 * sin(now * 12.0) + 0.05 * sin(now * 31.0)
-		(shield.material_override as StandardMaterial3D).albedo_color.a = a
-		shield.scale = Vector3.ONE * (1.0 + 0.03 * sin(now * 6.0))
+		var strength := clampf((CombatRules.SHIELD_DURATION - c.shield_t) / 0.25, 0.25, 1.0) if c.shield_t > CombatRules.SHIELD_DURATION - 0.25 else 1.0
+		if c.shield_t < 1.5:
+			strength *= 0.45 + 0.55 * float(fmod(now * (4.0 + (1.5 - c.shield_t) * 6.0), 1.0) < 0.6)
+		var material := shield.material_override as ShaderMaterial
+		material.set_shader_parameter("strength", strength)
+		material.set_shader_parameter("hit_t", _shield_hit)
+	var smoking := c.health < c.max_hp * DAMAGE_SMOKE_HEALTH and c.wreck_t <= 0.0 and not c.finished
+	if smoking != damage_smoke.emitting:
+		damage_smoke.emitting = smoking
 	if ram_fx != null:
 		var ram_left: float = (c as ArenaCar).ram_t if c is ArenaCar else 0.0
 		ram_fx.visible = ram_left > 0.0 and c.wreck_t <= 0.0

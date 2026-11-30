@@ -235,7 +235,7 @@ func _ready() -> void:
 	car_pos.y += float(pose.hop)
 	var psi: float = scene.track.heading(pose_s) + float(pose.yaw) * 0.5
 	var tangent: Vector3 = scene.track.tangent(pose_s)
-	var expected_look := Vector3(car_pos.x - sin(psi) * 12.0, car_pos.y + 1.0 + tangent.y * 12.0, car_pos.z + cos(psi) * 12.0)
+	var expected_look := ChaseCam.into_turn(Vector3(car_pos.x - sin(psi) * 12.0, car_pos.y + 1.0 + tangent.y * 12.0, car_pos.z + cos(psi) * 12.0), scene.track, pose_s, float(pose.d), scene.cam._look_turn)
 	check(scene.cam.look.distance_to(expected_look) < 0.001, "camera follows rendered car pose")
 	# A slow frame that reaches the 5-step cap should preserve the fraction of
 	# the next step; a longer stall should drop only excess whole steps.
