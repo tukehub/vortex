@@ -668,14 +668,18 @@ func _test_prishtine(scene: RaceScene) -> void:
 		if child is Landmarks:
 			marks = child
 	var built := {}
-	for id in ["national_library", "prishtine_cathedral", "newborn", "grand_hotel", "sahat_kulla", "carshi_mosque", "jashar_pasha_mosque"]:
+	for id in ["national_library", "prishtine_cathedral", "newborn", "sitting_man", "grand_hotel", "sahat_kulla", "carshi_mosque", "jashar_pasha_mosque"]:
 		var node := marks.get_node_or_null("%s/PrishtineLandmarks" % id) as PrishtineLandmarks
-		assert(node != null and node.top > 2.0, "Prishtina landmark built: " + id)
+		assert(node != null and node.top > 0.5, "Prishtina landmark built: " + id)
 		built[id] = node
 	var library: PrishtineLandmarks = built.national_library
 	assert(library.domes >= 70, "the library's domes (%d)" % library.domes)
 	var newborn: PrishtineLandmarks = built.newborn
 	assert(newborn.letters == 7, "N-E-W-B-O-R-N")
+	var paint := (newborn.get_node("newborn_Letters") as MeshInstance3D).material_override as StandardMaterial3D
+	assert(paint.albedo_texture.resource_path.ends_with("newborn_signatures.png"), "the letters are covered in signatures")
+	var sitter: PrishtineLandmarks = built.sitting_man
+	assert(sitter.top < 1.5 and sitter.get_node_or_null("sitting_man_Bronze") != null, "Burri i Ulur sits in bronze on the paving")
 	var cathedral: PrishtineLandmarks = built.prishtine_cathedral
 	assert(cathedral.top > 55.0, "the cathedral's bell tower")
 	assert(marks.get_node_or_null("prishtine_skanderbeg/SkanderbegBronze") != null, "Skanderbeg at the head of the boulevard")

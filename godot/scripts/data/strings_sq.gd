@@ -489,7 +489,7 @@ const T := {
 	"city.tetove.landmarks": ["Xhamia e Larme", "Hamami i Beut", "Teqeja e Arabati Babës", "Kalaja e Tetovës", "Çarshia", "Mali Sharr"],
 	"city.prishtine.region": "Kosovë",
 	"city.prishtine.blurb": "Kupolat e Bibliotekës, NEWBORN dhe kambanorja e Katedrales. Rreth bulevardit, me kafe në çdo cep.",
-	"city.prishtine.landmarks": ["Biblioteka Kombëtare", "NEWBORN", "Katedralja Shën Nënë Tereza", "Grand Hotel", "Kulla e Sahatit", "Xhamia e Çarshisë", "Skënderbeu"],
+	"city.prishtine.landmarks": ["Biblioteka Kombëtare", "NEWBORN", "Katedralja Shën Nënë Tereza", "Grand Hotel", "Kulla e Sahatit", "Xhamia e Çarshisë", "Burri i Ulur", "Skënderbeu"],
 	"tips": [
 		"Në Tiranë, drita e verdhë do të thotë: shtype më fort.",
 		"Gropat janë falas. Amortizatorët jo.",

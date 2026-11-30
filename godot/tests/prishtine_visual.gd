@@ -64,6 +64,7 @@ func _ready() -> void:
 	views.append(["old_town", track.pos(on_road.call("carshi_mosque") + 60.0, 0.0) + Vector3.UP * 2.3, marks.sahat_kulla + Vector3.UP * 12.0])
 	views.append(["mosques_close", h.call(marks.carshi_mosque + Vector3(-25, 0, 30), 2.0), marks.carshi_mosque + Vector3.UP * 8.0])
 	views.append(["clock_tower", h.call(marks.sahat_kulla + Vector3(-25, 0, 20), 2.0), marks.sahat_kulla + Vector3.UP * 16.0])
+	views.append(["sitting_man", h.call(marks.sitting_man + (Basis(Vector3.UP, deg_to_rad(200.0)) * Vector3(1.2, 0, -2.2)), 1.0), marks.sitting_man + Vector3.UP * 0.45])
 	views.append(["skanderbeg", h.call(marks.prishtine_skanderbeg + Vector3(0, 0, 22), 2.0), marks.prishtine_skanderbeg + Vector3.UP * 7.0])
 	views.append(["centre_aerial", marks.grand_hotel + Vector3(-350, 280, 420), marks.national_library])
 	var only := OS.get_environment("VIEWS").split(",", false)

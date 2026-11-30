@@ -256,7 +256,7 @@ func load_anchors(anchors: Array, terrain: Terrain = null, track: RaceTrack = nu
 			heritage.name = "TetoveHeritage"
 			root.add_child(heritage)
 			heritage.build(str(anchor.id), terrain)
-		elif str(anchor.id) in ["national_library", "prishtine_cathedral", "newborn", "grand_hotel", "sahat_kulla", "carshi_mosque", "jashar_pasha_mosque"]:
+		elif str(anchor.id) in ["national_library", "prishtine_cathedral", "newborn", "sitting_man", "grand_hotel", "sahat_kulla", "carshi_mosque", "jashar_pasha_mosque"]:
 			var prishtine := PrishtineLandmarks.new()
 			prishtine.name = "PrishtineLandmarks"
 			root.add_child(prishtine)

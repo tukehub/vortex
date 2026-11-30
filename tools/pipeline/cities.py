@@ -628,6 +628,10 @@ CITIES = {
             {'id': 'carshi_mosque', 'll': (42.665528, 21.165453), 'yaw': 195.0, 'clear_half': (12, 12)},
             # Xhamia e Jashar Pashës (1834) by the Museum of Kosovo.
             {'id': 'jashar_pasha_mosque', 'll': (42.666032, 21.166408), 'yaw': 202.0, 'clear_half': (12, 9)},
+            # Burri i Ulur, the bronze of a man sitting cross-legged on the
+            # boulevard's paving, after Faik Rexhepi in the 1990 protests
+            # (OSM node 14420807970).
+            {'id': 'sitting_man', 'll': (42.660514, 21.161312), 'yaw': 200.0},
             # Skanderbeg on his horse at the head of the boulevard.
             {'id': 'prishtine_skanderbeg', 'll': (42.663450, 21.163750), 'yaw': 180.0, 'clear_half': (5, 5)},
         ],

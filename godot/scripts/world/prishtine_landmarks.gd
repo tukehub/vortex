@@ -8,8 +8,10 @@ extends Node3D
 ##   "prishtine_cathedral"  Katedralja Shën Nënë Tereza (2017): a cream nave
 ##       under a red-tiled roof with lower aisles, a rose window over the
 ##       portal and the tall square bell tower with its spire on the corner.
-##   "newborn"  NEWBORN (2008): seven three-metre letters on a low plinth,
-##       painted the yellow of its first edition.
+##   "newborn"  NEWBORN (2008): seven free-standing block letters on a dark
+##       blue platform, yellow and covered in signatures.
+##   "sitting_man"  Burri i Ulur: the bronze of a man sitting cross-legged,
+##       his cheek in his hand, after the 1990 protests.
 ##   "grand_hotel"  Grand Hotel Prishtina: the banded slab on its podium
 ##       with the red sign on the roof.
 ##   "sahat_kulla"  The Clock Tower: a stone shaft, the clock storey, the
@@ -62,6 +64,8 @@ func build(landmark_id: String, terrain: Terrain) -> void:
 			_grand_hotel()
 		"sahat_kulla":
 			_clock_tower()
+		"sitting_man":
+			_sitting_man()
 		"carshi_mosque":
 			_mosque(13.0, 8.5, 6.2, 27.0, true)
 		"jashar_pasha_mosque":
@@ -275,45 +279,236 @@ func _slope_roof(hi: Vector3, lo: Vector3, length: float) -> void:
 
 
 # ---------------------------------------------------------------- NEWBORN
-const GLYPHS := {
-	"N": ["10001", "11001", "11001", "10101", "10011", "10011", "10001"],
-	"E": ["11111", "10000", "10000", "11110", "10000", "10000", "11111"],
-	"W": ["10001", "10001", "10001", "10101", "10101", "11011", "10001"],
-	"B": ["11110", "10001", "10001", "11110", "10001", "10001", "11110"],
-	"O": ["01110", "10001", "10001", "10001", "10001", "10001", "01110"],
-	"R": ["11110", "10001", "10001", "11110", "10100", "10010", "10001"],
-}
+## NEWBORN as it stands: seven free-standing letters in a heavy sans-serif,
+## 3.2 m tall and 0.9 m deep, side by side on a dark blue platform with
+## small floodlights, painted yellow and covered in signatures
+## (assets/textures/newborn_signatures.png, tools/build_newborn_signatures.py).
+const LETTER_H := 3.2
+const LETTER_DEPTH := 0.9
+const STROKE := 0.72
+const LETTER_GAP := 0.28
+const LETTER_WIDTHS := {"N": 2.35, "E": 1.85, "W": 3.05, "B": 2.15, "O": 2.5, "R": 2.25}
+const PLATFORM := Color("#26324a")
+## Metres of letter one repeat of the signature texture covers.
+const SIGNATURE_METRES := 1.6
+var _letters: SurfaceTool
 
 
 func _newborn() -> void:
+	_letters = ArchKit.begin()
+	_letters.set_uv(Vector2.ZERO)
 	var word := Data.t("sign.newborn")
-	var cell := 0.55
-	var gap := 0.8
-	var letter_w := cell * 5.0
-	var total := word.length() * letter_w + (word.length() - 1) * gap
-	var floor_y := _low(Vector2(total * 0.5 + 1.5, 2.5))
-	var plinth := _ground(0, 0) - floor_y + 0.45
-	ArchKit.box(_stone, Vector3(0, floor_y + plinth * 0.5, 0), Vector3(total + 3.0, plinth, 4.0), STONE)
+	var total := (word.length() - 1) * LETTER_GAP
+	for ch in word:
+		total += float(LETTER_WIDTHS.get(ch, 2.2))
+	var floor_y := _low(Vector2(total * 0.5 + 1.5, 2.0))
+	var plinth := _ground(0, 0) - floor_y + 0.12
+	ArchKit.box(_flat, Vector3(0, floor_y + plinth * 0.5, 0), Vector3(total + 2.4, plinth, 3.2), PLATFORM, Basis.IDENTITY, false)
 	var y0 := floor_y + plinth
-	for i in word.length():
-		var glyph: Array = GLYPHS[word[i]]
-		var left := -total * 0.5 + i * (letter_w + gap)
-		for row in 7:
-			var line: String = glyph[row]
-			var run_start := -1
-			for col in 6:
-				var on := col < 5 and line[col] == "1"
-				if on and run_start < 0:
-					run_start = col
-				elif not on and run_start >= 0:
-					var x0 := left + run_start * cell
-					var x1 := left + col * cell
-					var y := y0 + (6 - row) * cell + cell * 0.5
-					# Mirrored: read from the front (-Z), left to right runs toward -X.
-					ArchKit.box(_flat, Vector3(-(x0 + x1) * 0.5, y, 0), Vector3(x1 - x0, cell, 0.9), NEWBORN_YELLOW, Basis.IDENTITY, false)
-					run_start = -1
+	# Floodlights along the front edge of the platform.
+	for k in 8:
+		var x := -total * 0.5 + total * (k + 0.5) / 8.0
+		ArchKit.box(_flat, Vector3(x, y0 + 0.08, -1.35), Vector3(0.22, 0.16, 0.18), METAL)
+	var left := 0.0
+	for ch in word:
+		var w := float(LETTER_WIDTHS.get(ch, 2.2))
+		_glyph(ch, w, left, total, y0)
+		left += w + LETTER_GAP
 		letters += 1
-	top = y0 + cell * 7.0
+	var paint := StandardMaterial3D.new()
+	paint.albedo_texture = load("res://assets/textures/newborn_signatures.png")
+	# Brighter than the texture's average, which the ink pulls down at a distance.
+	paint.albedo_color = Color(1.18, 1.12, 1.0)
+	paint.roughness = 0.6
+	paint.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	add_child(ArchKit.node(_letters, paint, "newborn_Letters", REACH))
+	top = y0 + LETTER_H
+
+
+## Letter `ch`, `w` wide, its left edge `left` metres along the word of
+## length `total`, standing on y0. Built from convex strokes and rings,
+## each extruded LETTER_DEPTH; overlaps hide inside the solid letter.
+func _glyph(ch: String, w: float, left: float, total: float, y0: float) -> void:
+	var h := LETTER_H
+	var t := STROKE
+	# Word space (x along the word from its left end, y up) to the node's
+	# frame. Read from the front (-Z): left to right runs toward -X.
+	var at := func(p: Vector2) -> Vector2: return Vector2(total * 0.5 - (left + p.x), y0 + p.y)
+	var rect := func(x0: float, x1: float, ya: float, yb: float) -> void:
+		_prism([at.call(Vector2(x0, ya)), at.call(Vector2(x1, ya)), at.call(Vector2(x1, yb)), at.call(Vector2(x0, yb))])
+	var slant := func(top_x: float, top_y: float, bottom_x: float, width: float) -> void:
+		_prism([at.call(Vector2(bottom_x - width * 0.5, 0.0)), at.call(Vector2(bottom_x + width * 0.5, 0.0)),
+			at.call(Vector2(top_x + width * 0.5, top_y)), at.call(Vector2(top_x - width * 0.5, top_y))])
+	match ch:
+		"N":
+			rect.call(0.0, t, 0.0, h)
+			rect.call(w - t, w, 0.0, h)
+			_prism([at.call(Vector2(0.0, h)), at.call(Vector2(t * 1.15, h)), at.call(Vector2(w, 0.0)), at.call(Vector2(w - t * 1.15, 0.0))])
+		"E":
+			rect.call(0.0, t, 0.0, h)
+			rect.call(0.0, w, h - t * 0.92, h)
+			rect.call(0.0, w * 0.86, h * 0.5 - t * 0.42, h * 0.5 + t * 0.42)
+			rect.call(0.0, w, 0.0, t * 0.92)
+		"W":
+			slant.call(t * 0.5, h, w * 0.27, t * 1.05)
+			slant.call(w * 0.5, h * 0.82, w * 0.27, t * 0.95)
+			slant.call(w * 0.5, h * 0.82, w * 0.73, t * 0.95)
+			slant.call(w - t * 0.5, h, w * 0.73, t * 1.05)
+		"B":
+			rect.call(0.0, t, 0.0, h)
+			_bowl(at, w - h * 0.265, h * 0.265, h * 0.265, h * 0.265, t)
+			_bowl(at, w - 0.12 - h * 0.235, h * 0.765, h * 0.235, h * 0.235, t * 0.95)
+		"O":
+			_ring(at, Vector2(w * 0.5, h * 0.5), Vector2(w * 0.5, h * 0.5), Vector2(t * 1.05, t * 0.9), 0.0, TAU, 28)
+		"R":
+			rect.call(0.0, t, 0.0, h)
+			_bowl(at, w - h * 0.27, h * 0.73, h * 0.27, h * 0.27, t)
+			_prism([at.call(Vector2(w * 0.32, h * 0.47)), at.call(Vector2(w * 0.32 + t * 1.2, h * 0.47)),
+				at.call(Vector2(w, 0.0)), at.call(Vector2(w - t * 1.2, 0.0))])
+
+
+## A B or R bowl: bars from the stem to the centre x `cx`, then a half ring
+## round (cx, cy) of radii (rx, ry), stroke `t`.
+func _bowl(at: Callable, cx: float, cy: float, rx: float, ry: float, t: float) -> void:
+	for y: float in [cy + ry - t * 0.9, cy - ry]:
+		_prism([at.call(Vector2(0.0, y)), at.call(Vector2(cx, y)), at.call(Vector2(cx, y + t * 0.9)), at.call(Vector2(0.0, y + t * 0.9))])
+	_ring(at, Vector2(cx, cy), Vector2(rx, ry), Vector2(t, t * 0.9), -PI * 0.5, PI * 0.5, 14)
+
+
+## An elliptical ring (or arc a0..a1) round `c`, outer radii `r`, stroke
+## `t` (horizontal, vertical), as convex segments.
+func _ring(at: Callable, c: Vector2, r: Vector2, t: Vector2, a0: float, a1: float, segments: int) -> void:
+	for k in segments:
+		var s0 := a0 + (a1 - a0) * k / segments
+		var s1 := a0 + (a1 - a0) * (k + 1) / segments
+		var o0 := c + Vector2(cos(s0) * r.x, sin(s0) * r.y)
+		var o1 := c + Vector2(cos(s1) * r.x, sin(s1) * r.y)
+		var i0 := c + Vector2(cos(s0) * (r.x - t.x), sin(s0) * (r.y - t.y))
+		var i1 := c + Vector2(cos(s1) * (r.x - t.x), sin(s1) * (r.y - t.y))
+		_prism([at.call(i0), at.call(o0), at.call(o1), at.call(i1)])
+
+
+## A convex outline in the node's XY plane (any winding), extruded from
+## z = -LETTER_DEPTH / 2 (the front) to +LETTER_DEPTH / 2. UVs in metres /
+## SIGNATURE_METRES: the front and back by position, the sides along them.
+func _prism(outline: Array) -> void:
+	var pts: Array[Vector2] = []
+	for p: Vector2 in outline:
+		pts.append(p)
+	var area := 0.0
+	for i in pts.size():
+		area += pts[i].cross(pts[(i + 1) % pts.size()])
+	if area < 0.0:
+		pts.reverse()
+	var zf := -LETTER_DEPTH * 0.5
+	var zb := LETTER_DEPTH * 0.5
+	var uv := func(p: Vector2) -> Vector2: return Vector2(p.x, -p.y) / SIGNATURE_METRES
+	for i in range(1, pts.size() - 1):
+		# Godot draws clockwise faces as seen from their normal side: the
+		# outline is counter-clockwise from +Z, so clockwise from the front (-Z).
+		for j in [0, i, i + 1]:
+			_letters.set_normal(Vector3.FORWARD)
+			_letters.set_uv(uv.call(pts[j]))
+			_letters.add_vertex(Vector3(pts[j].x, pts[j].y, zf))
+		for j in [0, i + 1, i]:
+			_letters.set_normal(Vector3.BACK)
+			_letters.set_uv(uv.call(pts[j]) + Vector2(0.37, 0.21))
+			_letters.add_vertex(Vector3(pts[j].x, pts[j].y, zb))
+	for i in pts.size():
+		var a := pts[i]
+		var b := pts[(i + 1) % pts.size()]
+		var edge := b - a
+		var n := Vector3(edge.y, -edge.x, 0.0).normalized()
+		var run := edge.length() / SIGNATURE_METRES
+		var base := (a.x + a.y) / SIGNATURE_METRES
+		var quad := [[Vector3(a.x, a.y, zf), Vector2(base, 0.0)], [Vector3(b.x, b.y, zf), Vector2(base + run, 0.0)],
+			[Vector3(b.x, b.y, zb), Vector2(base + run, LETTER_DEPTH / SIGNATURE_METRES)], [Vector3(a.x, a.y, zb), Vector2(base, LETTER_DEPTH / SIGNATURE_METRES)]]
+		for j: int in [0, 2, 1, 0, 3, 2]:
+			_letters.set_normal(n)
+			_letters.set_uv(quad[j][1])
+			_letters.add_vertex(quad[j][0])
+
+
+# ---------------------------------------------------------------- Burri i Ulur
+## "Burri i Ulur" (The Sitting Man): a life-size bronze on the boulevard's
+## paving after Hazir Reka's photograph of Faik Rexhepi, who sat down
+## cross-legged in front of the police in the 1990 protests. Built from
+## smooth bronze volumes: crossed legs, the jacket over a bowed back, one
+## elbow on a knee with the cheek in the hand, the other hand on the ground.
+const BRONZE := Color("#6f5428")
+## Worn bright where hands touch it: knees, feet, head.
+const BRONZE_POLISHED := Color("#c39a4f")
+var _bronze: SurfaceTool
+
+
+## A smooth ellipsoid turned by `basis`, radii along its local axes.
+func _ellipsoid(c: Vector3, radii: Vector3, basis: Basis, col: Color, rings := 9, sides := 14) -> void:
+	_bronze.set_color(col)
+	for i in rings:
+		for k in sides:
+			var quad := []
+			for corner in [[i, k], [i, k + 1], [i + 1, k + 1], [i + 1, k]]:
+				var th: float = PI * corner[0] / rings
+				var ph: float = TAU * corner[1] / sides
+				quad.append(Vector3(sin(th) * cos(ph), cos(th), sin(th) * sin(ph)))
+			for j in [0, 2, 1, 0, 3, 2]:
+				var u: Vector3 = quad[j]
+				_bronze.set_normal((basis * (u / radii)).normalized())
+				_bronze.add_vertex(c + basis * (u * radii))
+
+
+## A limb from a to b: an ellipsoid along the segment, `r` thick (and
+## `flat` of that across, for a flattened forearm or a jacket sleeve).
+func _limb(a: Vector3, b: Vector3, r: float, col := BRONZE, flat := 1.0) -> void:
+	var axis := b - a
+	var y := axis.normalized()
+	var x := y.cross(Vector3.UP if absf(y.dot(Vector3.UP)) < 0.95 else Vector3.RIGHT).normalized()
+	var z := x.cross(y)
+	_ellipsoid((a + b) * 0.5, Vector3(r, axis.length() * 0.5 + r * 0.55, r * flat), Basis(x, y, z), col)
+
+
+func _sitting_man() -> void:
+	_bronze = ArchKit.begin()
+	_bronze.set_uv(Vector2.ZERO)
+	var y := _ground(0, 0) + 0.02
+	var up := Vector3.UP
+	var p := func(x: float, h: float, z: float) -> Vector3: return Vector3(x, y + h, z)
+	# He faces -Z. Hips and the crossed legs: right shin over the left.
+	_ellipsoid(p.call(0, 0.14, 0.05), Vector3(0.21, 0.12, 0.17), Basis.IDENTITY, BRONZE)
+	_limb(p.call(-0.12, 0.13, 0.02), p.call(-0.3, 0.16, -0.3), 0.085)            # left thigh
+	_limb(p.call(-0.3, 0.16, -0.32), p.call(0.12, 0.08, -0.4), 0.065)            # left shin
+	_limb(p.call(0.12, 0.13, 0.02), p.call(0.31, 0.2, -0.29), 0.085)             # right thigh
+	_limb(p.call(0.31, 0.21, -0.31), p.call(-0.12, 0.15, -0.44), 0.065)          # right shin
+	_ellipsoid(p.call(0.33, 0.21, -0.31), Vector3(0.07, 0.07, 0.07), Basis.IDENTITY, BRONZE_POLISHED)   # knees
+	_ellipsoid(p.call(-0.31, 0.16, -0.32), Vector3(0.07, 0.07, 0.07), Basis.IDENTITY, BRONZE_POLISHED)
+	_limb(p.call(0.14, 0.05, -0.42), p.call(0.24, 0.05, -0.47), 0.045, BRONZE_POLISHED)   # feet
+	_limb(p.call(-0.15, 0.12, -0.46), p.call(-0.26, 0.1, -0.5), 0.045, BRONZE_POLISHED)
+	# The back bowed forward under the jacket, the collar, the shoulders.
+	var lean := Basis(Vector3.RIGHT, -0.5)
+	_ellipsoid(p.call(0, 0.4, -0.04), Vector3(0.19, 0.24, 0.11), lean, BRONZE)
+	_ellipsoid(p.call(0, 0.27, 0.03), Vector3(0.2, 0.12, 0.13), lean, BRONZE)               # jacket hem
+	_ellipsoid(p.call(0, 0.56, -0.14), Vector3(0.21, 0.075, 0.11), lean, BRONZE)            # shoulders
+	_limb(p.call(0, 0.59, -0.17), p.call(0.02, 0.63, -0.21), 0.05)                          # neck
+	# The head bowed into the right hand, polished by visitors.
+	_ellipsoid(p.call(0.05, 0.71, -0.27), Vector3(0.095, 0.12, 0.11), Basis(Vector3.BACK, -0.25) * Basis(Vector3.RIGHT, 0.35), BRONZE_POLISHED)
+	_ellipsoid(p.call(0.04, 0.69, -0.37), Vector3(0.022, 0.035, 0.03), Basis.IDENTITY, BRONZE_POLISHED)   # nose
+	# Right arm: elbow on the right knee, hand up to the cheek.
+	_limb(p.call(0.2, 0.55, -0.14), p.call(0.26, 0.3, -0.3), 0.065)
+	_limb(p.call(0.26, 0.3, -0.3), p.call(0.14, 0.62, -0.3), 0.055, BRONZE, 0.8)
+	_ellipsoid(p.call(0.13, 0.66, -0.3), Vector3(0.05, 0.075, 0.035), Basis(Vector3.BACK, 0.35), BRONZE_POLISHED)
+	# Left arm: down past the knee, the hand flat on the paving.
+	_limb(p.call(-0.2, 0.55, -0.14), p.call(-0.3, 0.33, -0.2), 0.065)
+	_limb(p.call(-0.3, 0.33, -0.18), p.call(-0.36, 0.05, -0.28), 0.05, BRONZE, 0.8)
+	_ellipsoid(p.call(-0.37, 0.025, -0.33), Vector3(0.05, 0.02, 0.07), Basis.IDENTITY, BRONZE_POLISHED)
+	var bronze := StandardMaterial3D.new()
+	bronze.vertex_color_use_as_albedo = true
+	bronze.vertex_color_is_srgb = true
+	bronze.metallic = 0.85
+	bronze.roughness = 0.4
+	add_child(ArchKit.node(_bronze, bronze, "sitting_man_Bronze", 900.0))
+	# The boulevard's paving under him.
+	ArchKit.box(_stone, Vector3(0, y - 0.06, -0.15), Vector3(3.2, 0.12, 3.2), STONE, Basis.IDENTITY, false)
+	top = y + 0.85
 
 
 # ---------------------------------------------------------------- Grand Hotel
