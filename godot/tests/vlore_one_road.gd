@@ -106,7 +106,7 @@ func _ready() -> void:
 	add_child(scene)
 	scene.set_process(false)
 	var road := scene.road
-	var barriers: PackedVector3Array = (road.get_node("RoadsideBarriers") as MeshInstance3D).mesh.get_faces()
+	var barriers: PackedVector3Array = road.layer_faces("RoadsideBarriers")
 	var in_middle := 0
 	for v in barriers:
 		if Props.in_open_road(track, v.x, v.z):

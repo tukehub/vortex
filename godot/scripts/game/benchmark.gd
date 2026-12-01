@@ -38,6 +38,7 @@ static func run(tree: SceneTree, seconds: float) -> void:
 		await tree.process_frame
 	var vp := tree.root.get_viewport_rid()
 	RenderingServer.viewport_set_measure_render_time(vp, true)
+	RaceScene.profile_sections = true
 	var warmup := Time.get_ticks_msec()
 	while Time.get_ticks_msec() - warmup < 3000:
 		await tree.process_frame
@@ -77,6 +78,11 @@ static func run(tree: SceneTree, seconds: float) -> void:
 		for scene in Game._root.get_children():
 			if scene is RaceScene:
 				report["city"] = scene.city_id
+				# Where _process spends its time, per frame (ms), warm-up included.
+				var per_frame := {}
+				for label: String in scene.section_us:
+					per_frame[label] = snappedf(float(scene.section_us[label]) / 1000.0 / maxf(scene.section_frames, 1), 0.001)
+				report["process_sections_ms"] = per_frame
 				report["load_ms"] = scene.load_ms
 				report["inventory"] = WorldProfiler.inventory(scene)
 				report["processing"] = WorldProfiler.processing(scene)

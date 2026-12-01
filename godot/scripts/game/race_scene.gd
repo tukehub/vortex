@@ -106,6 +106,20 @@ signal built
 ## RaceBenchmark): terrain, road, buildings, props... in build order.
 var load_ms := {}
 var _load_t := 0
+## RaceBenchmark sets it: _process adds each part's time (microseconds) to
+## section_us, frames counted in section_frames.
+static var profile_sections := false
+var section_us := {}
+var section_frames := 0
+var _section_t := 0
+
+
+func _section(label: String) -> void:
+	if not profile_sections:
+		return
+	var now := Time.get_ticks_usec()
+	section_us[label] = int(section_us.get(label, 0)) + now - _section_t
+	_section_t = now
 
 
 ## Close the current load step under `label` and start the next.
@@ -768,6 +782,9 @@ static func finish_time_scale(since_finish: float) -> float:
 func _process(dt: float) -> void:
 	if paused:
 		return
+	if profile_sections:
+		_section_t = Time.get_ticks_usec()
+		section_frames += 1
 	var elapsed := maxf(dt, 0.0)
 	if DisplayServer.get_name() != "headless":
 		Quality.observe_frame(elapsed, state == "race")
@@ -778,6 +795,7 @@ func _process(dt: float) -> void:
 	input.poll(dt)
 	_recover_missing_tilt(dt)
 	_update_weather(dt)
+	_section("input_weather")
 	if net != null and state in ["countdown", "race", "finish"]:
 		_online_frame(dt)
 	else:
@@ -832,6 +850,7 @@ func _process(dt: float) -> void:
 					if state == "finish":
 						finish_speed_limit = maxf(6.0, finish_speed_limit - 8.0 * DT)
 						player.v = minf(player.v, finish_speed_limit)
+				_section("simulation")
 				_events()
 				_median_feedback()
 				_tutorial_update()
@@ -842,6 +861,7 @@ func _process(dt: float) -> void:
 						last500 = true
 						hud.center(Data.t("race.last_500"), "", 2.0)
 						Sfx.play("lap", "UI", -4.0)
+				_section("events_hud")
 				var player_index := race.cars.find(player)
 				var player_pose := RenderPose.sample(_previous_poses[player_index], player, acc / DT, track.L)
 				if state == "finish":
@@ -853,11 +873,13 @@ func _process(dt: float) -> void:
 					fin_t += dt
 					if fin_t > 4.2:
 						_show_results()
+	_section("camera_audio")
 	for i in cars.size():
 		var pose := {}
 		if state in ["race", "finish"]:
 			pose = RenderPose.sample(_previous_poses[i], race.cars[i], acc / DT, track.L)
 		cars[i].apply_state(race.cars[i], track, dt, pose)
+	_section("car_visuals")
 	# Weapons are drawn at the same point between two steps as the cars.
 	effects.alpha = clampf(acc / DT, 0.0, 1.0) if state in ["race", "finish"] else 1.0
 	effects.bloomless = not sky.env.glow_enabled
@@ -866,12 +888,15 @@ func _process(dt: float) -> void:
 	var view_pose := {}
 	if state in ["race", "finish"]:
 		view_pose = RenderPose.sample(_previous_poses[race.cars.find(player)], player, acc / DT, track.L)
+	_section("effects_lights")
 	views.update_pose(player, view_pose, dt)
 	speed_feedback.update(player, state == "race", dt)
+	_section("mirror_speed_fx")
 	sky.follow(cam.global_position)
 	props.update_vegetation(cam.global_position, -cam.global_transform.basis.z)
 	if sea_rocks != null:
 		sea_rocks.update(cam.global_position, dt)
+	_section("vegetation_rocks")
 	var player_s := track.geo(player.s, player.via)
 	reflections.update_focus(track.pos(player_s, player.d), track.tangent(player_s))
 	if sky.wet > 0.01:
@@ -881,6 +906,7 @@ func _process(dt: float) -> void:
 		Sfx.set_mix(Sfx.danger_of(player), Sfx.space_near(cam.global_position, props.landmarks))
 	else:
 		Sfx.set_mix(0.0, 0.0)
+	_section("reflections_sound_mix")
 
 
 ## Mounting Lungomare's median: a thump through the phone, a short knock and

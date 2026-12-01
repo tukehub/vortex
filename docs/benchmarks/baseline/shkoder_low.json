@@ -1,0 +1,636 @@
+{
+  "attribution": {
+    "buildings": {
+      "draw_calls": 5.5,
+      "gpu_render_ms": 69.4,
+      "primitives": 14421.9,
+      "shadow_draw_calls": 2.4,
+      "shadow_primitives": 5735.3
+    },
+    "cars": {
+      "draw_calls": 21.4,
+      "gpu_render_ms": 9.8,
+      "primitives": 16238.0,
+      "shadow_draw_calls": 0.0,
+      "shadow_primitives": 0.0
+    },
+    "city_extras": {
+      "draw_calls": 0.4,
+      "gpu_render_ms": 6.1,
+      "primitives": 3.0,
+      "shadow_draw_calls": 0.0,
+      "shadow_primitives": 0.0
+    },
+    "props_landmarks": {
+      "draw_calls": 6.8,
+      "gpu_render_ms": -2.6,
+      "primitives": 9279.0,
+      "shadow_draw_calls": 0.1,
+      "shadow_primitives": 2796.8
+    },
+    "road": {
+      "draw_calls": 6.0,
+      "gpu_render_ms": 101.6,
+      "primitives": 130946.0,
+      "shadow_draw_calls": 0.0,
+      "shadow_primitives": 0.0
+    },
+    "sea": {
+      "draw_calls": 1.4,
+      "gpu_render_ms": 7.3,
+      "primitives": 5.0,
+      "shadow_draw_calls": 0.0,
+      "shadow_primitives": 0.0
+    },
+    "side_roads": {
+      "draw_calls": 0.0,
+      "gpu_render_ms": 17.2,
+      "primitives": 0.0,
+      "shadow_draw_calls": 0.0,
+      "shadow_primitives": 0.0
+    },
+    "terrain": {
+      "draw_calls": 66.6,
+      "gpu_render_ms": 3.9,
+      "primitives": 169104.0,
+      "shadow_draw_calls": 0.0,
+      "shadow_primitives": 0.0
+    }
+  },
+  "config": {
+    "city": "shkoder",
+    "disable": [],
+    "env": "day",
+    "lap_m": 7660.0,
+    "measure": 4,
+    "positions": 16,
+    "preset": "low",
+    "resolution": "(1280.0, 720.0)",
+    "reverse": false,
+    "road_chunk_m": 0.0,
+    "scale_3d": 0.699999988079071,
+    "warm": 3
+  },
+  "frame_ms": {
+    "max": 392.408,
+    "mean": 320.83,
+    "median": 319.86,
+    "min": 270.263,
+    "n": 64,
+    "p95": 363.25,
+    "p99": 392.408
+  },
+  "hardware": {
+    "android": false,
+    "cores": 4,
+    "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+    "engine": "4.4.1-stable (official)",
+    "gpu": "llvmpipe (LLVM 20.1.2, 256 bits)",
+    "gpu_vendor": "Unknown",
+    "model": "GenericDevice",
+    "os": "Linux",
+    "renderer": "mobile",
+    "software_gpu": true
+  },
+  "inventory": {
+    "buildings": {
+      "instances": 85,
+      "largest_aabb_m": 426.0,
+      "multimesh_instances": 0,
+      "shadow_casters": 85,
+      "shadow_triangles": 176107,
+      "surfaces": 170,
+      "triangles": 176107,
+      "unbounded": 0
+    },
+    "cars": {
+      "instances": 84,
+      "largest_aabb_m": 5.0,
+      "multimesh_instances": 0,
+      "shadow_casters": 0,
+      "shadow_triangles": 0,
+      "surfaces": 140,
+      "triangles": 167490,
+      "unbounded": 0
+    },
+    "fx": {
+      "instances": 1,
+      "largest_aabb_m": 0.0,
+      "multimesh_instances": 0,
+      "shadow_casters": 0,
+      "shadow_triangles": 0,
+      "surfaces": 1,
+      "triangles": 0,
+      "unbounded": 0
+    },
+    "landmarks": {
+      "instances": 10,
+      "largest_aabb_m": 381.0,
+      "multimesh_instances": 0,
+      "shadow_casters": 10,
+      "shadow_triangles": 23320,
+      "surfaces": 10,
+      "triangles": 23320,
+      "unbounded": 0
+    },
+    "pickups": {
+      "instances": 30,
+      "largest_aabb_m": 3.0,
+      "multimesh_instances": 0,
+      "shadow_casters": 0,
+      "shadow_triangles": 0,
+      "surfaces": 30,
+      "triangles": 8640,
+      "unbounded": 0
+    },
+    "props": {
+      "instances": 46,
+      "largest_aabb_m": 4839.0,
+      "multimesh_instances": 1544,
+      "shadow_casters": 0,
+      "shadow_triangles": 0,
+      "surfaces": 70,
+      "triangles": 37178,
+      "unbounded": 0
+    },
+    "road": {
+      "instances": 6,
+      "largest_aabb_m": 3541.0,
+      "multimesh_instances": 210,
+      "shadow_casters": 0,
+      "shadow_triangles": 0,
+      "surfaces": 6,
+      "triangles": 130946,
+      "unbounded": 6
+    },
+    "sea": {
+      "instances": 1,
+      "largest_aabb_m": 36770.0,
+      "multimesh_instances": 0,
+      "shadow_casters": 0,
+      "shadow_triangles": 0,
+      "surfaces": 1,
+      "triangles": 2,
+      "unbounded": 1
+    },
+    "terrain": {
+      "instances": 226,
+      "largest_aabb_m": 67739.0,
+      "multimesh_instances": 0,
+      "shadow_casters": 0,
+      "shadow_triangles": 0,
+      "surfaces": 226,
+      "triangles": 856710,
+      "unbounded": 1
+    },
+    "total": {
+      "instances": 489,
+      "shadow_casters": 95,
+      "shadow_triangles": 199427,
+      "surfaces": 654,
+      "triangles": 1400393,
+      "unbounded": 8
+    }
+  },
+  "kind": "world_benchmark",
+  "load": {
+    "first_frame_ms": {
+      "max": 2780.942,
+      "mean": 547.3,
+      "median": 415.994,
+      "min": 316.03,
+      "n": 16,
+      "p95": 2780.942,
+      "p99": 2780.942
+    },
+    "parts_ms": {
+      "buildings": 154.7,
+      "infill_boulevard": 0.0,
+      "old_quarters": 0.0,
+      "props_landmarks": 153.8,
+      "race": 260.8,
+      "reflections_rocks": 0.5,
+      "river": 0.0,
+      "road": 321.2,
+      "road_features": 16.0,
+      "sea": 6.7,
+      "side_roads": 0.0,
+      "terrain": 517.2,
+      "total_work": 1506.9,
+      "track_sky": 32.8,
+      "ui": 43.2,
+      "wall": 1506.8
+    },
+    "scene_ms": 1507.0,
+    "warmup_pass_ms": 8757.0
+  },
+  "memory": {
+    "before": {
+      "buffer_mb": 0.0,
+      "nodes": 35,
+      "objects": 1710,
+      "resources": 277,
+      "static_mb": 51.3,
+      "static_peak_mb": 103.7,
+      "texture_mb": 0.0,
+      "video_mb": 0.0
+    },
+    "loaded": {
+      "buffer_mb": 0.0,
+      "nodes": 1642,
+      "objects": 5086,
+      "resources": 524,
+      "static_mb": 122.0,
+      "static_peak_mb": 122.0,
+      "texture_mb": 0.0,
+      "video_mb": 0.0
+    },
+    "warm": {
+      "buffer_mb": 55.4,
+      "nodes": 1658,
+      "objects": 5140,
+      "resources": 524,
+      "static_mb": 132.4,
+      "static_peak_mb": 132.4,
+      "texture_mb": 91.2,
+      "video_mb": 179.6
+    }
+  },
+  "poses": [
+    {
+      "cpu_render_ms": 0.64,
+      "draw_calls": 107.0,
+      "gpu_render_ms": 332.98,
+      "objects": 107.0,
+      "primitives": 365715.0,
+      "s": 239.0,
+      "shadow_draw_calls": 4.0,
+      "shadow_objects": 4.0,
+      "shadow_primitives": 9982.0,
+      "total_draw_calls": 111.0,
+      "total_primitives": 375697.0
+    },
+    {
+      "cpu_render_ms": 0.62,
+      "draw_calls": 88.0,
+      "gpu_render_ms": 332.58,
+      "objects": 88.0,
+      "primitives": 354246.0,
+      "s": 718.0,
+      "shadow_draw_calls": 2.0,
+      "shadow_objects": 2.0,
+      "shadow_primitives": 7660.0,
+      "total_draw_calls": 90.0,
+      "total_primitives": 361906.0
+    },
+    {
+      "cpu_render_ms": 0.57,
+      "draw_calls": 82.0,
+      "gpu_render_ms": 331.89,
+      "objects": 82.0,
+      "primitives": 334699.0,
+      "s": 1197.0,
+      "shadow_draw_calls": 4.0,
+      "shadow_objects": 4.0,
+      "shadow_primitives": 11253.0,
+      "total_draw_calls": 86.0,
+      "total_primitives": 345952.0
+    },
+    {
+      "cpu_render_ms": 0.55,
+      "draw_calls": 68.0,
+      "gpu_render_ms": 302.54,
+      "objects": 68.0,
+      "primitives": 324352.0,
+      "s": 1676.0,
+      "shadow_draw_calls": 4.0,
+      "shadow_objects": 4.0,
+      "shadow_primitives": 5402.0,
+      "total_draw_calls": 72.0,
+      "total_primitives": 329754.0
+    },
+    {
+      "cpu_render_ms": 0.47,
+      "draw_calls": 50.0,
+      "gpu_render_ms": 283.56,
+      "objects": 50.0,
+      "primitives": 310674.0,
+      "s": 2154.0,
+      "shadow_draw_calls": 0.0,
+      "shadow_objects": 0.0,
+      "shadow_primitives": 0.0,
+      "total_draw_calls": 50.0,
+      "total_primitives": 310674.0
+    },
+    {
+      "cpu_render_ms": 0.52,
+      "draw_calls": 50.0,
+      "gpu_render_ms": 310.15,
+      "objects": 50.0,
+      "primitives": 309232.0,
+      "s": 2633.0,
+      "shadow_draw_calls": 0.0,
+      "shadow_objects": 0.0,
+      "shadow_primitives": 0.0,
+      "total_draw_calls": 50.0,
+      "total_primitives": 309232.0
+    },
+    {
+      "cpu_render_ms": 0.55,
+      "draw_calls": 40.0,
+      "gpu_render_ms": 274.96,
+      "objects": 40.0,
+      "primitives": 288024.0,
+      "s": 3112.0,
+      "shadow_draw_calls": 1.0,
+      "shadow_objects": 1.0,
+      "shadow_primitives": 22374.0,
+      "total_draw_calls": 41.0,
+      "total_primitives": 310398.0
+    },
+    {
+      "cpu_render_ms": 0.67,
+      "draw_calls": 213.0,
+      "gpu_render_ms": 292.39,
+      "objects": 213.0,
+      "primitives": 408476.0,
+      "s": 3590.0,
+      "shadow_draw_calls": 1.0,
+      "shadow_objects": 1.0,
+      "shadow_primitives": 22374.0,
+      "total_draw_calls": 214.0,
+      "total_primitives": 430850.0
+    },
+    {
+      "cpu_render_ms": 0.69,
+      "draw_calls": 204.0,
+      "gpu_render_ms": 302.06,
+      "objects": 204.0,
+      "primitives": 380158.0,
+      "s": 4069.0,
+      "shadow_draw_calls": 0.0,
+      "shadow_objects": 0.0,
+      "shadow_primitives": 0.0,
+      "total_draw_calls": 204.0,
+      "total_primitives": 380158.0
+    },
+    {
+      "cpu_render_ms": 0.5,
+      "draw_calls": 88.0,
+      "gpu_render_ms": 285.6,
+      "objects": 88.0,
+      "primitives": 304332.0,
+      "s": 4548.0,
+      "shadow_draw_calls": 0.0,
+      "shadow_objects": 0.0,
+      "shadow_primitives": 0.0,
+      "total_draw_calls": 88.0,
+      "total_primitives": 304332.0
+    },
+    {
+      "cpu_render_ms": 0.55,
+      "draw_calls": 95.0,
+      "gpu_render_ms": 324.83,
+      "objects": 95.0,
+      "primitives": 307588.0,
+      "s": 5027.0,
+      "shadow_draw_calls": 2.0,
+      "shadow_objects": 2.0,
+      "shadow_primitives": 624.0,
+      "total_draw_calls": 97.0,
+      "total_primitives": 308212.0
+    },
+    {
+      "cpu_render_ms": 0.81,
+      "draw_calls": 209.0,
+      "gpu_render_ms": 306.17,
+      "objects": 209.0,
+      "primitives": 398397.0,
+      "s": 5505.0,
+      "shadow_draw_calls": 5.0,
+      "shadow_objects": 5.0,
+      "shadow_primitives": 8601.0,
+      "total_draw_calls": 214.0,
+      "total_primitives": 406998.0
+    },
+    {
+      "cpu_render_ms": 0.73,
+      "draw_calls": 199.0,
+      "gpu_render_ms": 294.74,
+      "objects": 199.0,
+      "primitives": 408706.0,
+      "s": 5984.0,
+      "shadow_draw_calls": 5.0,
+      "shadow_objects": 5.0,
+      "shadow_primitives": 11343.0,
+      "total_draw_calls": 204.0,
+      "total_primitives": 420049.0
+    },
+    {
+      "cpu_render_ms": 0.9,
+      "draw_calls": 192.0,
+      "gpu_render_ms": 319.75,
+      "objects": 192.0,
+      "primitives": 436386.0,
+      "s": 6463.0,
+      "shadow_draw_calls": 5.0,
+      "shadow_objects": 5.0,
+      "shadow_primitives": 18908.0,
+      "total_draw_calls": 197.0,
+      "total_primitives": 455294.0
+    },
+    {
+      "cpu_render_ms": 0.64,
+      "draw_calls": 86.0,
+      "gpu_render_ms": 305.8,
+      "objects": 86.0,
+      "primitives": 324339.0,
+      "s": 6942.0,
+      "shadow_draw_calls": 4.0,
+      "shadow_objects": 4.0,
+      "shadow_primitives": 12680.0,
+      "total_draw_calls": 90.0,
+      "total_primitives": 337019.0
+    },
+    {
+      "cpu_render_ms": 0.74,
+      "draw_calls": 190.0,
+      "gpu_render_ms": 308.9,
+      "objects": 190.0,
+      "primitives": 404420.0,
+      "s": 7420.0,
+      "shadow_draw_calls": 4.0,
+      "shadow_objects": 4.0,
+      "shadow_primitives": 11527.0,
+      "total_draw_calls": 194.0,
+      "total_primitives": 415947.0
+    }
+  ],
+  "processing": {
+    "": {
+      "physics": 0,
+      "process": 6
+    },
+    "FxVisual": {
+      "physics": 0,
+      "process": 1
+    },
+    "Hud": {
+      "physics": 0,
+      "process": 1
+    },
+    "PickupVisual": {
+      "physics": 0,
+      "process": 1
+    },
+    "RainFx": {
+      "physics": 0,
+      "process": 1
+    },
+    "Sea": {
+      "physics": 0,
+      "process": 1
+    },
+    "combat_hud.gd": {
+      "physics": 0,
+      "process": 1
+    },
+    "safe_area.gd": {
+      "physics": 0,
+      "process": 2
+    }
+  },
+  "render_budget": {
+    "adaptive": false,
+    "car_shadows": false,
+    "changes": 0,
+    "driving_cars": 0,
+    "fx_light_limit": 0,
+    "fxaa": true,
+    "lamp_lights": 0,
+    "landmark_probes": 0,
+    "mean_ms": 0.0,
+    "mip_bias": -0.2,
+    "mirror_interval": 3,
+    "mirror_width": 256,
+    "msaa": 0,
+    "overrun_ratio": 0.0,
+    "paint_flakes": false,
+    "player_shadow": false,
+    "preset": "low",
+    "probe": false,
+    "rain_density": 1.0,
+    "render_scale": 0.7,
+    "renderer": "mobile",
+    "sdfgi": false,
+    "speed_post": false,
+    "ssao": false,
+    "ssr": false,
+    "stage": 0,
+    "sun_penumbra": false,
+    "target_fps": 60,
+    "vol_fog": false,
+    "warmup_s": 5.0
+  },
+  "summary": {
+    "cpu_render_ms": {
+      "max": 0.89724999666214,
+      "mean": 0.63,
+      "median": 0.643499985337257,
+      "min": 0.471750006079674,
+      "n": 16,
+      "p95": 0.89724999666214,
+      "p99": 0.89724999666214
+    },
+    "draw_calls": {
+      "max": 213.0,
+      "mean": 122.56,
+      "median": 95.0,
+      "min": 40.0,
+      "n": 16,
+      "p95": 213.0,
+      "p99": 213.0
+    },
+    "gpu_render_ms": {
+      "max": 332.981002807617,
+      "mean": 306.81,
+      "median": 306.174499511719,
+      "min": 274.963493347168,
+      "n": 16,
+      "p95": 332.981002807617,
+      "p99": 332.981002807617
+    },
+    "objects": {
+      "max": 213.0,
+      "mean": 122.56,
+      "median": 95.0,
+      "min": 40.0,
+      "n": 16,
+      "p95": 213.0,
+      "p99": 213.0
+    },
+    "primitives": {
+      "max": 436386.0,
+      "mean": 353734.0,
+      "median": 354246.0,
+      "min": 288024.0,
+      "n": 16,
+      "p95": 436386.0,
+      "p99": 436386.0
+    },
+    "shadow_draw_calls": {
+      "max": 5.0,
+      "mean": 2.56,
+      "median": 4.0,
+      "min": 0.0,
+      "n": 16,
+      "p95": 5.0,
+      "p99": 5.0
+    },
+    "shadow_objects": {
+      "max": 5.0,
+      "mean": 2.56,
+      "median": 4.0,
+      "min": 0.0,
+      "n": 16,
+      "p95": 5.0,
+      "p99": 5.0
+    },
+    "shadow_primitives": {
+      "max": 22374.0,
+      "mean": 8920.5,
+      "median": 9982.0,
+      "min": 0.0,
+      "n": 16,
+      "p95": 22374.0,
+      "p99": 22374.0
+    },
+    "total_draw_calls": {
+      "max": 214.0,
+      "mean": 125.13,
+      "median": 97.0,
+      "min": 41.0,
+      "n": 16,
+      "p95": 214.0,
+      "p99": 214.0
+    },
+    "total_primitives": {
+      "max": 455294.0,
+      "mean": 362654.5,
+      "median": 361906.0,
+      "min": 304332.0,
+      "n": 16,
+      "p95": 455294.0,
+      "p99": 455294.0
+    }
+  },
+  "world_update_ms": {
+    "max": 0.246,
+    "mean": 0.14,
+    "median": 0.137,
+    "min": 0.122,
+    "n": 64,
+    "p95": 0.178,
+    "p99": 0.246
+  }
+}

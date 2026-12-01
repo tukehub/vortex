@@ -31,10 +31,16 @@ def run_one(args, city, preset, out_file):
                WARM=str(args.warm), MEASURE=str(args.measure))
     if args.road_chunk is not None:
         env['ROAD_CHUNK'] = str(args.road_chunk)
+    if args.far_tile is not None:
+        env['FAR_TILE'] = str(args.far_tile)
+    if args.hlod is not None:
+        env['HLOD'] = str(args.hlod)
     if args.disable:
         env['DISABLE'] = args.disable
     if args.attribute:
         env['ATTRIBUTE'] = '1'
+    if args.occlusion:
+        env['OCCLUSION'] = '1'
     if args.env:
         env['ENV'] = args.env
     cmd = [args.godot, '--path', str(ROOT / 'godot'), '--rendering-method', args.renderer,
@@ -51,13 +57,45 @@ def run_one(args, city, preset, out_file):
     print(f'  {line}  ({time.time() - t0:.0f} s)', flush=True)
 
 
+def run_gameplay(args, city, preset, out_file):
+    """The race itself on autopilot (--benchmark): process, physics and
+    per-section script time, frame spikes, render counters."""
+    cmd = [args.godot, '--path', str(ROOT / 'godot'), '--rendering-method', args.renderer,
+           '--resolution', args.resolution, '--', '--scene=race', '--auto', f'--quality={preset}',
+           f'--city={city}', f'--benchmark={args.gameplay}']
+    if not os.environ.get('DISPLAY') and shutil.which('xvfb-run'):
+        cmd = ['xvfb-run', '-a', '-s', '-screen 0 1920x1080x24'] + cmd
+    env = dict(os.environ)
+    if args.road_chunk is not None:
+        env['ROAD_CHUNK'] = str(args.road_chunk)
+    t0 = time.time()
+    run = subprocess.run(cmd, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=args.timeout)
+    line = next((ln for ln in run.stdout.splitlines() if ln.startswith('PROFILE: ')), None)
+    if line is None:
+        print(run.stdout[-3000:])
+        raise SystemExit(f'{city} {preset}: gameplay benchmark printed no PROFILE')
+    report = json.loads(line[len('PROFILE: '):])
+    out_file.write_text(json.dumps(report, indent=1))
+    print(f'  gameplay {city} {preset}: process median {report["process"]["median_ms"]:.2f} ms, '
+          f'frame p95 {report["frame"]["p95_ms"]:.1f} ms ({time.time() - t0:.0f} s)', flush=True)
+    return report
+
+
+def summarise_gameplay(report, city, preset):
+    return {'city': city, 'preset': preset, 'process_ms': round(report['process']['median_ms'], 2),
+            'process_p95_ms': round(report['process']['p95_ms'], 2), 'physics_ms': round(report['physics']['median_ms'], 2),
+            'frame_p95_ms': round(report['frame']['p95_ms'], 1), 'spikes_over_2x': report['spikes']['over_2x_median'],
+            'draw_calls': report['render']['draw_calls'].get('mean', 0), 'sections_ms': report.get('process_sections_ms', {}),
+            'load_ms': report.get('load_ms', {}).get('wall', 0), 'gpu': report['hardware']['gpu']}
+
+
 def summarise(report):
     s = report['summary']
     inv = report['inventory']
     parts = report['load']['parts_ms']
     return {
         'city': report['config']['city'], 'preset': report['config']['preset'],
-        'road_chunk_m': report['config']['road_chunk_m'],
+        'road_chunk_m': report['config']['road_chunk_m'], 'far_tile_cells': report['config'].get('far_tile_cells', 0), 'hlod_group': report['config'].get('hlod_group', 0),
         'draw_calls': s['draw_calls']['mean'], 'draw_calls_p95': s['draw_calls']['p95'],
         'primitives_k': round(s['primitives']['mean'] / 1000.0, 1), 'primitives_p95_k': round(s['primitives']['p95'] / 1000.0, 1),
         'shadow_draw_calls': s['shadow_draw_calls']['mean'], 'shadow_primitives_k': round(s['shadow_primitives']['mean'] / 1000.0, 1),
@@ -123,9 +161,13 @@ def main():
     ap.add_argument('--resolution', default='640x360')
     ap.add_argument('--renderer', default='mobile')
     ap.add_argument('--road-chunk', type=float, default=None)
+    ap.add_argument('--far-tile', type=int, default=None)
+    ap.add_argument('--hlod', type=int, default=None)
     ap.add_argument('--disable', default='')
     ap.add_argument('--env', default='')
     ap.add_argument('--attribute', action='store_true')
+    ap.add_argument('--occlusion', action='store_true')
+    ap.add_argument('--gameplay', type=int, default=0, help='seconds of autopilot racing per city (RaceBenchmark) instead of the world flythrough')
     ap.add_argument('--label', default='run')
     ap.add_argument('--out-dir', default=str(ROOT / 'docs' / 'benchmarks'))
     ap.add_argument('--timeout', type=int, default=1800)
@@ -136,6 +178,14 @@ def main():
         return
     out = Path(args.out_dir) / args.label
     out.mkdir(parents=True, exist_ok=True)
+    if args.gameplay:
+        rows = []
+        for city in args.cities.split(','):
+            for preset in args.presets.split(','):
+                report = run_gameplay(args, city, preset, out / f'gameplay_{city}_{preset}.json')
+                rows.append(summarise_gameplay(report, city, preset))
+                (out / 'gameplay_summary.json').write_text(json.dumps({'label': args.label, 'rows': rows}, indent=1))
+        return
     rows = []
     for city in args.cities.split(','):
         for preset in args.presets.split(','):

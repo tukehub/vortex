@@ -2,6 +2,15 @@ class_name RoadMesh
 extends Node3D
 ## Builds the race road from a RaceTrack: asphalt surface with UV (u across,
 ## v along), kerbs, a skirt down to the terrain, and start/finish line.
+##
+## Each layer (surface, kerbs, barriers, shoulders) is built for the whole lap
+## as before, then split into chunk_length-metre sections of lap, one mesh
+## each, with the same vertices: the renderer culls the sections out of view
+## and picks a coarser level of detail for distant ones (LOD index buffers:
+## fewer cross sections, merged kerb, barrier and shoulder segments). Kerbs
+## and barriers stop drawing where they would be under a pixel tall
+## (DETAIL_RANGE). A lap-long mesh was always drawn whole, at full detail,
+## since the camera is always inside its bounds.
 
 const Showcase := preload("res://scripts/world/tirana_showcase.gd")
 const ROAD_SHADER := preload("res://shaders/road.gdshader")
@@ -12,8 +21,35 @@ const SKIRT := 6.0
 const KERB_RED := Color(0.58, 0.075, 0.055)
 const KERB_WHITE := Color(0.72, 0.72, 0.68)
 
-## Length of the road's spatial chunks in metres (0: one mesh for the lap).
-static var chunk_length := 0.0
+## Length of the road's spatial chunks in metres (0: one mesh per layer for
+## the lap, as before). tests/world_benchmark sweeps it (ROAD_CHUNK).
+static var chunk_length := 150.0
+## Beyond these distances (metres, by preset) kerbs and barriers are under a
+## pixel tall at the phone's 3D resolution and are not drawn.
+const DETAIL_RANGE := {"low": 260.0, "medium": 400.0, "high": 600.0}
+## LOD "edge lengths": the geometric error each coarser level allows, in
+## metres. The renderer switches when that error projects under
+## mesh_lod/lod_change/threshold_pixels (2 px).
+const SURFACE_LODS := {3: 0.15, 6: 0.45}
+const QUAD_LODS := {3: 0.12, 6: 0.35}
+## Chunked layers, by name: [MeshInstance3D, ...] in lap order.
+var layers := {}
+## HLOD: every hlod_group consecutive chunks of the surface and shoulders
+## also form one mesh of their coarsest level, drawn in their place beyond
+## hlod_group * chunk_length metres (visibility_parent), where the chunks
+## would draw that level anyway: one draw call instead of hlod_group. 0: off.
+static var hlod_group := 4
+## The groups, by layer: [MeshInstance3D, ...].
+var groups := {}
+## The four layers' meshes are saved under CACHE_DIR after a road's first
+## build and read back on the next (same city, direction, data, settings and
+## scripts): building and splitting them in script is the road's load time.
+static var use_cache := true
+const CACHE_DIR := "user://cache/road"
+const CACHE_VERSION := 1
+const CACHE_KEEP := 6
+const LAYERS := ["RoadSurface", "RoadKerbs", "RoadsideBarriers", "RoadShoulders"]
+var from_cache := false
 
 var surface_mat: ShaderMaterial
 var kerb_mat: StandardMaterial3D
@@ -62,10 +98,14 @@ func build(track: RaceTrack, hw: float, wet: float, terrain_height := Callable()
 	skirt_mat.roughness = 0.95
 
 	split_side = split_sides(track)
-	_build_surface(track, hw)
-	_build_kerbs(track, hw)
-	_build_edge_barriers(track, hw)
-	_build_skirt(track, hw)
+	barrier_mat = _make_barrier_mat()
+	if not _load_cache(track, hw, reverse):
+		_build_surface(track, hw)
+		_build_kerbs(track, hw)
+		_build_edge_barriers(track, hw)
+		_build_skirt(track, hw)
+		_save_cache(track, hw, reverse)
+	surface = layers.RoadSurface[0]
 	if _showcase:
 		_build_showcase_pavement(track, hw)
 	set_wet(wet)
@@ -236,6 +276,21 @@ static func hardware_near(s0: float, s1: float, hw: float, lane_count := 4.0) ->
 ## Manholes and gullies cost a few ALU ops a pixel; low skips them.
 func apply_quality() -> void:
 	surface_mat.set_shader_parameter("detail", 1.0 if bool(Quality.p.get("road_detail", true)) else 0.0)
+	if chunk_length <= 0.0:
+		return
+	var reach := float(DETAIL_RANGE.get(Quality.preset, DETAIL_RANGE.medium))
+	for layer_name: String in ["RoadKerbs", "RoadsideBarriers"]:
+		for mi: MeshInstance3D in layers.get(layer_name, []):
+			mi.visibility_range_end = reach
+			mi.visibility_range_end_margin = 0.0
+
+
+## Every triangle of a layer (all its chunks), as Mesh.get_faces() gives them.
+func layer_faces(layer_name: String) -> PackedVector3Array:
+	var out := PackedVector3Array()
+	for mi: MeshInstance3D in layers.get(layer_name, []):
+		out.append_array(mi.mesh.get_faces())
+	return out
 
 
 func set_wet(w: float) -> void:
@@ -300,6 +355,7 @@ func _build_surface(track: RaceTrack, hw: float) -> void:
 			st.set_uv2(Vector2(side_joined, mid) if side_isle == 0.0 else Vector2(side_isle, 1000.0))
 			st.set_color(Color(1, 1, 1, col.z))
 			st.add_vertex(p + Vector3(nx, 0.0, nz) * col.x + Vector3(0, col.y, 0))
+	var tri_seg := PackedInt32Array()
 	for i in M:
 		if hidden_segment(track, i):
 			continue
@@ -313,12 +369,274 @@ func _build_surface(track: RaceTrack, hw: float) -> void:
 			st.add_index(a + xi + 1)
 			st.add_index(b + xi)
 			st.add_index(b + xi + 1)
+			tri_seg.append(i)
+			tri_seg.append(i)
 	st.generate_tangents()
-	surface = MeshInstance3D.new()
-	surface.mesh = st.commit()
-	surface.material_override = surface_mat
-	surface.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(surface)
+	var lods := func(i0: int, i1: int) -> Dictionary: return _ring_lods(track, i0, i1, ring)
+	_emit(track, "RoadSurface", st, tri_seg, surface_mat, lods)
+
+
+## The lap's segments [i0, i1] of each chunk (all of it in one when unchunked).
+static func chunk_ranges(track: RaceTrack) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	if chunk_length <= 0.0:
+		out.append(Vector2i(0, track.M - 1))
+		return out
+	var per := maxi(1, roundi(chunk_length / track.ds))
+	var start := 0
+	while start < track.M:
+		var end := mini(start + per - 1, track.M - 1)
+		# No sliver at the lap's end: fold a short remainder into the last chunk.
+		if track.M - 1 - end < per / 3:
+			end = track.M - 1
+		out.append(Vector2i(start, end))
+		start = end + 1
+	return out
+
+
+## One layer's lap-long geometry (`st`, indexed; `tri_seg`: each triangle's
+## segment) as one mesh per chunk, children of a node named `layer_name`
+## (unchunked: one MeshInstance3D of that name, as before). `lods` makes a
+## chunk's coarser index buffers from the lap-long vertex numbering:
+## func(i0, i1) -> {edge_length: PackedInt32Array}. Returns the meshes.
+func _emit(track: RaceTrack, layer_name: String, st: SurfaceTool, tri_seg: PackedInt32Array, material: Material, lods := Callable()) -> Array[MeshInstance3D]:
+	if chunk_length <= 0.0:
+		return _instantiate(layer_name, [st.commit()], PackedStringArray([layer_name]), [], PackedInt32Array())
+	var arrays := st.commit_to_arrays()
+	var index: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	var ranges := chunk_ranges(track)
+	var chunk_of := PackedInt32Array()
+	chunk_of.resize(track.M)
+	for c in ranges.size():
+		for i in range(ranges[c].x, ranges[c].y + 1):
+			chunk_of[i] = c
+	var tris: Array[PackedInt32Array] = []
+	tris.resize(ranges.size())
+	for c in ranges.size():
+		tris[c] = PackedInt32Array()
+	for t in tri_seg.size():
+		var c := chunk_of[tri_seg[t]]
+		tris[c].append(index[t * 3])
+		tris[c].append(index[t * 3 + 1])
+		tris[c].append(index[t * 3 + 2])
+	var vertex_count := (arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
+	var remap := PackedInt32Array()
+	remap.resize(vertex_count)
+	remap.fill(-1)
+	# Each chunk's coarsest level (lap-long numbering), for its group.
+	var coarsest: Array[PackedInt32Array] = []
+	var meshes: Array = []
+	var names := PackedStringArray()
+	var chunk_index := PackedInt32Array()
+	for c in ranges.size():
+		if tris[c].is_empty():
+			continue
+		var low := tris[c]
+		var used := _used_sorted(tris[c], remap)
+		var chunk_lods := {}
+		if lods.is_valid():
+			var full: Dictionary = lods.call(ranges[c].x, ranges[c].y)
+			# Each level must be smaller than the one before (the renderer
+			# requires it); a short chunk may not gain from merging.
+			var smaller_than := tris[c].size()
+			var keys := full.keys()
+			keys.sort()
+			for key: float in keys:
+				if (full[key] as PackedInt32Array).size() >= smaller_than:
+					continue
+				smaller_than = (full[key] as PackedInt32Array).size()
+				low = full[key]
+				var mapped := PackedInt32Array()
+				var ok := true
+				for v in (full[key] as PackedInt32Array):
+					if remap[v] < 0:
+						ok = false
+						break
+					mapped.append(remap[v])
+				if ok and not mapped.is_empty():
+					chunk_lods[key] = mapped
+		var sub := _sub_arrays(arrays, used)
+		var local := PackedInt32Array()
+		local.resize(tris[c].size())
+		for k in tris[c].size():
+			local[k] = remap[tris[c][k]]
+		sub[Mesh.ARRAY_INDEX] = local
+		for v in used:
+			remap[v] = -1
+		var mesh := ArrayMesh.new()
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, sub, [], chunk_lods)
+		meshes.append(mesh)
+		names.append("Chunk%d" % c)
+		chunk_index.append(c)
+		coarsest.append(low)
+	var group_meshes: Array = []
+	var group_of := PackedInt32Array()
+	group_of.resize(meshes.size())
+	group_of.fill(-1)
+	if hlod_group > 1 and layer_name in ["RoadSurface", "RoadShoulders"]:
+		# hlod_group consecutive chunks' coarsest levels in one mesh.
+		var g := 0
+		while g * hlod_group < ranges.size():
+			var tri := PackedInt32Array()
+			var members := PackedInt32Array()
+			for k in meshes.size():
+				if chunk_index[k] / hlod_group == g:
+					tri.append_array(coarsest[k])
+					members.append(k)
+			if not tri.is_empty():
+				var used := _used_sorted(tri, remap)
+				var sub := _sub_arrays(arrays, used)
+				var local := PackedInt32Array()
+				local.resize(tri.size())
+				for k in tri.size():
+					local[k] = remap[tri[k]]
+				sub[Mesh.ARRAY_INDEX] = local
+				for v in used:
+					remap[v] = -1
+				var mesh := ArrayMesh.new()
+				mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, sub)
+				for k in members:
+					group_of[k] = group_meshes.size()
+				group_meshes.append(mesh)
+			g += 1
+	return _instantiate(layer_name, meshes, names, group_meshes, group_of)
+
+
+## The distinct vertices `tri` uses, ascending, numbered in `remap` by their
+## place in that list (reset to -1 by the caller after use).
+static func _used_sorted(tri: PackedInt32Array, remap: PackedInt32Array) -> PackedInt32Array:
+	var used := PackedInt32Array()
+	for v in tri:
+		if remap[v] < 0:
+			remap[v] = 0
+			used.append(v)
+	used.sort()
+	for i in used.size():
+		remap[used[i]] = i
+	return used
+
+
+## The vertex attributes of `arrays` at the `used` vertices, in that order.
+## A chunk's vertices are a few contiguous runs of the lap's (one ring run
+## for the surface, one per side for the others): copied a run at a time.
+static func _sub_arrays(arrays: Array, used: PackedInt32Array) -> Array:
+	var sub := []
+	sub.resize(Mesh.ARRAY_MAX)
+	var runs: Array[Vector2i] = []
+	var k := 0
+	while k < used.size():
+		var j := k
+		while j + 1 < used.size() and used[j + 1] == used[j] + 1:
+			j += 1
+		runs.append(Vector2i(used[k], used[j] + 1))
+		k = j + 1
+	for slot in Mesh.ARRAY_MAX:
+		if slot == Mesh.ARRAY_INDEX or arrays[slot] == null:
+			continue
+		var src = arrays[slot]
+		var width := 4 if slot == Mesh.ARRAY_TANGENT else 1
+		var dst = src.slice(0, 0)
+		for r in runs:
+			dst.append_array(src.slice(r.x * width, r.y * width))
+		sub[slot] = dst
+	return sub
+
+
+## The road surface's coarser levels for segments [i0, i1]: every `step`th
+## cross section of the 7-vertex rings (the last one always kept), so the
+## same vertices serve; groups holding a hidden segment keep full detail.
+static func _ring_lods(track: RaceTrack, i0: int, i1: int, ring: int) -> Dictionary:
+	var out := {}
+	for step: int in SURFACE_LODS:
+		var idx := PackedInt32Array()
+		var a := i0
+		while a <= i1:
+			var b := mini(a + step, i1 + 1)
+			var hidden := false
+			for i in range(a, b):
+				hidden = hidden or hidden_segment(track, i)
+			var spans: Array[Vector2i] = []
+			if hidden:
+				for i in range(a, b):
+					if not hidden_segment(track, i):
+						spans.append(Vector2i(i, i + 1))
+			else:
+				spans.append(Vector2i(a, b))
+			for span in spans:
+				var ra := span.x * ring
+				var rb := span.y * ring
+				for xi in ring - 1:
+					idx.append_array(PackedInt32Array([ra + xi, rb + xi, ra + xi + 1, ra + xi + 1, rb + xi, rb + xi + 1]))
+			a = b
+		out[float(SURFACE_LODS[step])] = idx
+	return out
+
+
+## A layer built of one quad per segment and slot (kerb faces, barrier
+## panels, shoulder strips): records each quad so coarser levels can merge
+## `step` consecutive segments into one quad from the first segment's start
+## vertices to the last one's end vertices.
+class QuadLayer:
+	var st := SurfaceTool.new()
+	var tri_seg := PackedInt32Array()
+	var align := 1
+	## Vector2i(side, slot) -> {segment: [v0, v1, v2, v3]} (lap-long numbering)
+	var runs := {}
+	## Per quad: which of its four vertices lie at the segment's start.
+	var starts: Array[bool] = []
+	var pattern := PackedInt32Array()
+
+	func _init(p_starts: Array[bool], p_pattern_left: PackedInt32Array, p_align := 1) -> void:
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		starts = p_starts
+		pattern = p_pattern_left
+		align = p_align
+
+	## Indices for the quad whose four vertices start at `base`; `flip` mirrors
+	## the winding (the right-hand side).
+	func add(seg: int, side: float, slot: int, base: int, flip: bool) -> void:
+		var order := _order(flip)
+		for k in order:
+			st.add_index(base + k)
+		tri_seg.append(seg)
+		tri_seg.append(seg)
+		var key := Vector2i(int(side), slot)
+		if not runs.has(key):
+			runs[key] = {}
+		runs[key][seg] = PackedInt32Array([base, base + 1, base + 2, base + 3])
+
+	func _order(flip: bool) -> PackedInt32Array:
+		if not flip:
+			return pattern
+		return PackedInt32Array([pattern[0], pattern[2], pattern[1], pattern[3], pattern[5], pattern[4]])
+
+	## Coarser levels for segments [i0, i1].
+	func lods(i0: int, i1: int, levels: Dictionary) -> Dictionary:
+		var out := {}
+		for step: int in levels:
+			var idx := PackedInt32Array()
+			for key: Vector2i in runs:
+				var segs: Dictionary = runs[key]
+				var flip := key.x > 0
+				var i := i0
+				while i <= i1:
+					if not segs.has(i):
+						i += 1
+						continue
+					# A run of present segments, cut at multiples of `align`.
+					var j := i
+					while j + 1 <= i1 and segs.has(j + 1) and j + 1 - i < step and (align <= 1 or (j + 1) % align != 0):
+						j += 1
+					var first: PackedInt32Array = segs[i]
+					var last: PackedInt32Array = segs[j]
+					var quad := PackedInt32Array()
+					for v in 4:
+						quad.append(first[v] if starts[v] else last[v])
+					for k in _order(flip):
+						idx.append(quad[k])
+					i = j + 1
+			out[float(levels[step])] = idx
+		return out
 
 
 ## -1 or 1: the side of sample k on which the other pass runs alongside as
@@ -462,8 +780,10 @@ static func _apron_height(track: RaceTrack, q: Vector2, isle: Vector3) -> float:
 
 func _build_kerbs(track: RaceTrack, hw: float) -> void:
 	var M := track.M
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	# Quad vertices a, b (segment start), c, d (end); kerb colours change
+	# every three segments, so merged levels stay within a colour block.
+	var layer := QuadLayer.new([true, true, false, false] as Array[bool], PackedInt32Array([0, 1, 2, 0, 2, 3]), 3)
+	var st := layer.st
 	var idx := 0
 	for side: float in [-1.0, 1.0]:
 		for i in M:
@@ -498,25 +818,17 @@ func _build_kerbs(track: RaceTrack, hw: float) -> void:
 					st.set_normal(nrm)
 					st.set_color(seg_col)
 					st.add_vertex(v)
-				if side > 0.0:
-					st.add_index(idx); st.add_index(idx + 2); st.add_index(idx + 1)
-					st.add_index(idx); st.add_index(idx + 3); st.add_index(idx + 2)
-				else:
-					st.add_index(idx); st.add_index(idx + 1); st.add_index(idx + 2)
-					st.add_index(idx); st.add_index(idx + 2); st.add_index(idx + 3)
+				layer.add(i, side, q, idx, side > 0.0)
 				idx += 4
-	var mi := MeshInstance3D.new()
-	mi.mesh = st.commit()
-	mi.material_override = kerb_mat
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(mi)
+	_emit(track, "RoadKerbs", st, layer.tri_seg, kerb_mat, func(i0: int, i1: int) -> Dictionary: return layer.lods(i0, i1, QUAD_LODS))
 
 
 func _build_edge_barriers(track: RaceTrack, hw: float) -> void:
 	# Low solid panels follow the existing road edge. They are visual only: the
 	# simulation retains its existing collision boundary and handling.
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	# Panel corners: bottom start, bottom end, top end, top start.
+	var layer := QuadLayer.new([true, false, false, true] as Array[bool], PackedInt32Array([0, 1, 2, 0, 2, 3]))
+	var st := layer.st
 	var idx := 0
 	for side: float in [-1.0, 1.0]:
 		for i in track.M:
@@ -538,30 +850,170 @@ func _build_edge_barriers(track: RaceTrack, hw: float) -> void:
 				st.set_color(color.darkened(0.18 if point.y < a.y + BARRIER_H * 0.5 else 0.0))
 				st.set_normal(normal)
 				st.add_vertex(point)
-			for index in [0, 1, 2, 0, 2, 3]:
-				st.add_index(idx + index)
+			# Double-sided material: one winding for both sides.
+			layer.add(i, side, 0, idx, false)
 			idx += 4
+	_emit(track, "RoadsideBarriers", st, layer.tri_seg, barrier_mat, func(i0: int, i1: int) -> Dictionary: return layer.lods(i0, i1, QUAD_LODS))
+
+
+static func _make_barrier_mat() -> StandardMaterial3D:
 	var mat := StandardMaterial3D.new()
 	mat.vertex_color_use_as_albedo = true
 	mat.roughness = 0.8
 	mat.albedo_texture = preload("res://assets/textures/barrier_concrete.png")
 	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-	barrier_mat = mat
 	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	var barrier := MeshInstance3D.new()
-	barrier.name = "RoadsideBarriers"
-	barrier.mesh = st.commit()
-	barrier.material_override = mat
-	barrier.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(barrier)
+	return mat
+
+
+func _layer_material(layer_name: String) -> Material:
+	match layer_name:
+		"RoadSurface":
+			return surface_mat
+		"RoadKerbs":
+			return kerb_mat
+		"RoadsideBarriers":
+			return barrier_mat
+	return skirt_mat
+
+
+## Where this road's built layers are cached: keyed on its track (data,
+## direction, script), the terrain its shoulders reach down to, the street
+## stretches, these settings and this script.
+func _cache_path(track: RaceTrack, hw: float, reverse: bool) -> String:
+	var dir := "res://assets/cities/%s/" % track.id
+	var parts := [CACHE_VERSION, chunk_length, hlod_group, hw, reverse, track.M, snappedf(track.L, 0.001),
+		Engine.get_version_info().string, _source_md5(get_script()), _source_md5(track.get_script()),
+		street.hex_encode().md5_text(), _terrain_height.is_valid()]
+	if _terrain_height.is_valid():
+		var owner_obj := _terrain_height.get_object()
+		parts.append(_terrain_height.get_method())
+		parts.append(_source_md5(owner_obj.get_script()) if owner_obj != null else "")
+	for f in ["track.json", "terrain.json", "terrain_near.bin", "water_near.bin", "boulevard.json"]:
+		if FileAccess.file_exists(dir + f):
+			parts.append(FileAccess.get_md5(dir + f))
+	return "%s/%s_%s.res" % [CACHE_DIR, track.id, str(parts).md5_text().substr(0, 16)]
+
+
+static func _source_md5(script: Script) -> String:
+	if script == null:
+		return ""
+	if script.source_code != "":
+		return script.source_code.md5_text()
+	return FileAccess.get_md5(script.resource_path.get_basename() + ".gdc")
+
+
+func _load_cache(track: RaceTrack, hw: float, reverse: bool) -> bool:
+	from_cache = false
+	if not use_cache or track.id == "":
+		return false
+	var path := _cache_path(track, hw, reverse)
+	if not FileAccess.file_exists(path):
+		return false
+	var res := ResourceLoader.load(path, "", ResourceLoader.CACHE_MODE_IGNORE)
+	if res == null or not res.has_meta("layers"):
+		return false
+	var saved: Dictionary = res.get_meta("layers")
+	for layer_name: String in LAYERS:
+		if not saved.has(layer_name):
+			return false
+	for layer_name: String in LAYERS:
+		var entry: Dictionary = saved[layer_name]
+		_instantiate(layer_name, entry.chunks, entry.names, entry.groups, entry.group_of)
+	from_cache = true
+	var f := FileAccess.open(path, FileAccess.READ_WRITE)
+	if f != null:
+		f.close()
+	return true
+
+
+func _save_cache(track: RaceTrack, hw: float, reverse: bool) -> void:
+	if not use_cache or track.id == "":
+		return
+	DirAccess.make_dir_recursive_absolute(CACHE_DIR)
+	var saved := {}
+	for layer_name: String in LAYERS:
+		var meshes: Array[Mesh] = []
+		var names := PackedStringArray()
+		var group_of := PackedInt32Array()
+		var group_list: Array = groups.get(layer_name, [])
+		var group_meshes: Array[Mesh] = []
+		for g: MeshInstance3D in group_list:
+			group_meshes.append(g.mesh)
+		for mi: MeshInstance3D in layers[layer_name]:
+			meshes.append(mi.mesh)
+			names.append(mi.name)
+			var parent := mi.get_node_or_null(mi.visibility_parent) if mi.visibility_parent != NodePath() else null
+			group_of.append(group_list.find(parent) if parent != null else -1)
+		saved[layer_name] = {"chunks": meshes, "names": names, "groups": group_meshes, "group_of": group_of}
+	var res := Resource.new()
+	res.set_meta("layers", saved)
+	var path := _cache_path(track, hw, reverse)
+	# Both directions of a few cities: the least recently raced go first.
+	var kept := []
+	for name in DirAccess.get_files_at(CACHE_DIR):
+		var full := CACHE_DIR + "/" + name
+		if full != path:
+			kept.append([FileAccess.get_modified_time(full), full])
+	kept.sort()
+	while kept.size() >= CACHE_KEEP:
+		DirAccess.remove_absolute(kept.pop_front()[1])
+	ResourceSaver.save(res, path)
+
+
+## One layer's nodes from its meshes: a MeshInstance3D named `layer_name`
+## when unchunked, else a node of that name holding Chunk<i> (and Group<j>,
+## drawn in their place beyond hlod_group * chunk_length metres).
+func _instantiate(layer_name: String, meshes: Array, names: PackedStringArray, group_meshes: Array, group_of: PackedInt32Array) -> Array[MeshInstance3D]:
+	var material := _layer_material(layer_name)
+	var out: Array[MeshInstance3D] = []
+	if chunk_length <= 0.0:
+		var mi := MeshInstance3D.new()
+		mi.name = layer_name
+		mi.mesh = meshes[0]
+		mi.material_override = material
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(mi)
+		out.append(mi)
+		layers[layer_name] = out
+		return out
+	var holder := Node3D.new()
+	holder.name = layer_name
+	add_child(holder)
+	for i in meshes.size():
+		var mi := MeshInstance3D.new()
+		mi.name = names[i]
+		mi.mesh = meshes[i]
+		mi.material_override = material
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		holder.add_child(mi)
+		out.append(mi)
+	var group_nodes: Array[MeshInstance3D] = []
+	for j in group_meshes.size():
+		var group := MeshInstance3D.new()
+		group.name = "Group%d" % j
+		group.mesh = group_meshes[j]
+		group.material_override = material
+		group.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		group.visibility_range_begin = hlod_group * chunk_length
+		holder.add_child(group)
+		group_nodes.append(group)
+	for i in out.size():
+		if i < group_of.size() and group_of[i] >= 0:
+			out[i].visibility_parent = out[i].get_path_to(group_nodes[group_of[i]])
+	layers[layer_name] = out
+	if not group_nodes.is_empty():
+		groups[layer_name] = group_nodes
+	return out
 
 
 func _build_skirt(track: RaceTrack, hw: float) -> void:
 	# a sloped shoulder that drops to terrain level so the road never floats
 	var M := track.M
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var outer := hw + KERB_W + 0.6
+	# Strip vertices: inner and outer at the segment's start, outer and inner at its end.
+	var layer := QuadLayer.new([true, true, false, false] as Array[bool], PackedInt32Array([0, 1, 2, 0, 2, 3]))
+	var st := layer.st
 	var idx := 0
 	for side: float in [-1.0, 1.0]:
 		for i in M:
@@ -590,19 +1042,9 @@ func _build_skirt(track: RaceTrack, hw: float) -> void:
 				st.set_normal(nrm)
 				st.set_uv(Vector2(v.x, v.z) * 0.25)
 				st.add_vertex(v)
-			if side > 0.0:
-				st.add_index(idx); st.add_index(idx + 2); st.add_index(idx + 1)
-				st.add_index(idx); st.add_index(idx + 3); st.add_index(idx + 2)
-			else:
-				st.add_index(idx); st.add_index(idx + 1); st.add_index(idx + 2)
-				st.add_index(idx); st.add_index(idx + 2); st.add_index(idx + 3)
+			layer.add(i, side, 0, idx, side > 0.0)
 			idx += 4
-	var mi := MeshInstance3D.new()
-	mi.mesh = st.commit()
-	mi.material_override = skirt_mat
-	mi.name = "RoadShoulders"
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(mi)
+	_emit(track, "RoadShoulders", st, layer.tri_seg, skirt_mat, func(i0: int, i1: int) -> Dictionary: return layer.lods(i0, i1, QUAD_LODS))
 
 
 func _build_showcase_pavement(track: RaceTrack, hw: float) -> void:

@@ -12,8 +12,12 @@ extends Node
 ##   MEASURE    frames measured at each pose (5)
 ##   DISABLE    comma list: shadows, reflections, rain, particles, mirror, buildings, props (none)
 ##   ROAD_CHUNK road chunk length in metres (RoadMesh.chunk_length; 0 = one mesh)
+##   FAR_TILE   far terrain tile edge in far-grid cells (Terrain.far_tile_cells; 0 = one mesh)
+##   HLOD       road chunks per HLOD group (RoadMesh.hlod_group; 0 = none)
 ##   ENV        day | rain | night ... (day)
 ##   REVERSE    1 for the reverse route
+##   OCCLUSION  1: buildings become occluders (their own triangles) and the
+##              viewport's raycast occlusion culling is on (an evaluation)
 ##   ATTRIBUTE  1: at every other pose, hide each world group in turn and
 ##              record what it drew (draw calls, primitives, shadow ones)
 ## tools/world_benchmark.py runs it for every city and preset and tabulates.
@@ -36,6 +40,10 @@ func _ready() -> void:
 	out_path = str(env.call("OUT", ""))
 	if OS.get_environment("ROAD_CHUNK") != "":
 		RoadMesh.chunk_length = float(OS.get_environment("ROAD_CHUNK"))
+	if OS.get_environment("HLOD") != "":
+		RoadMesh.hlod_group = int(OS.get_environment("HLOD"))
+	if OS.get_environment("FAR_TILE") != "":
+		Terrain.far_tile_cells = int(OS.get_environment("FAR_TILE"))
 	Quality.adaptive_enabled = false
 	Settings.adaptive_quality = false
 	Settings.mirror = not disable.has("mirror")
@@ -56,6 +64,10 @@ func _ready() -> void:
 	scene.set_process(false)
 	scene._ui_layer.visible = false
 	_disable(scene, disable)
+	var occluders := {}
+	if env.call("OCCLUSION", "0") == "1":
+		occluders = _occluders(scene)
+		get_viewport().use_occlusion_culling = true
 	var cam := Camera3D.new()
 	cam.fov = 64.0
 	cam.far = scene.cam.far
@@ -120,7 +132,7 @@ func _ready() -> void:
 		"kind": "world_benchmark",
 		"config": {"city": city, "preset": preset, "positions": positions, "warm": warm, "measure": measure,
 			"disable": Array(disable), "env": Game.race_opts.env, "reverse": Game.race_opts.reverse,
-			"road_chunk_m": RoadMesh.chunk_length, "resolution": str(get_viewport().get_visible_rect().size),
+			"road_chunk_m": RoadMesh.chunk_length, "far_tile_cells": Terrain.far_tile_cells, "hlod_group": RoadMesh.hlod_group, "resolution": str(get_viewport().get_visible_rect().size),
 			"scale_3d": get_viewport().scaling_3d_scale, "lap_m": snappedf(track.L, 1.0)},
 		"hardware": WorldProfiler.hardware(),
 		"render_budget": Quality.snapshot(),
@@ -132,6 +144,7 @@ func _ready() -> void:
 		"frame_ms": WorldProfiler.stats(frames),
 		"world_update_ms": WorldProfiler.stats(update_ms),
 		"summary": summary,
+		"occlusion": occluders,
 		"attribution": attribution,
 		"poses": rows,
 	}
@@ -199,6 +212,33 @@ func _attribute(scene: RaceScene, cam: Camera3D, vp: RID, poses: Array) -> Dicti
 		for key: String in keys:
 			out[g][key] = snappedf(out[g][key] / maxf(used, 1), 0.1)
 	return out
+
+
+## One occluder per building chunk from its own mesh: what the dense blocks
+## could hide behind them.
+func _occluders(scene: RaceScene) -> Dictionary:
+	var count := 0
+	var tris := 0
+	var t0 := Time.get_ticks_usec()
+	for mi: MeshInstance3D in scene.buildings.chunk_nodes:
+		var verts := PackedVector3Array()
+		var idx := PackedInt32Array()
+		for surface in mi.mesh.get_surface_count():
+			var arrays := mi.mesh.surface_get_arrays(surface)
+			var base := verts.size()
+			verts.append_array(arrays[Mesh.ARRAY_VERTEX])
+			for i: int in (arrays[Mesh.ARRAY_INDEX] as PackedInt32Array):
+				idx.append(base + i)
+		if idx.is_empty():
+			continue
+		var shape := ArrayOccluder3D.new()
+		shape.set_arrays(verts, idx)
+		var occ := OccluderInstance3D.new()
+		occ.occluder = shape
+		mi.add_child(occ)
+		count += 1
+		tris += idx.size() / 3
+	return {"occluders": count, "triangles": tris, "build_ms": snappedf((Time.get_ticks_usec() - t0) / 1000.0, 0.1)}
 
 
 func _disable(scene: RaceScene, what: PackedStringArray) -> void:

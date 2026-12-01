@@ -110,8 +110,11 @@ func ground_checks(city: String) -> void:
 	var road := RoadMesh.new()
 	add_child(road)
 	road.build(track, track.half_w, 0.0, terrain.height_at)
-	var mesh: ArrayMesh = road.get_node("RoadShoulders").mesh
-	var vertices: PackedVector3Array = mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	# Every chunk of the shoulders (each quad's four vertices stay together,
+	# its outer edge the second and third): the outer edge meets the terrain.
+	var vertices := PackedVector3Array()
+	for mi: MeshInstance3D in road.layers.RoadShoulders:
+		vertices.append_array((mi.mesh as ArrayMesh).surface_get_arrays(0)[Mesh.ARRAY_VERTEX])
 	var max_gap := 0.0
 	for i in range(0, vertices.size(), 4):
 		for j in [1, 2]:
