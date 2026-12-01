@@ -67,7 +67,8 @@ func _ready() -> void:
 	var man_s: float = on_road.call("sitting_man")
 	var man_top := track.pos(man_s, 0.0).y + 2.0
 	views.append(["sitting_man", track.pos(man_s + 6.0, 4.0) + Vector3.UP * 1.8, Vector3(marks.sitting_man.x, man_top, marks.sitting_man.z)])
-	var to_road := (track.pos(man_s, 0.0) - marks.sitting_man) * Vector3(1, 0, 1)
+	var man_at: Vector3 = marks.sitting_man
+	var to_road := (track.pos(man_s, 0.0) - man_at) * Vector3(1, 0, 1)
 	views.append(["sitting_man_close", Vector3(marks.sitting_man.x, man_top, marks.sitting_man.z) + to_road.normalized() * 3.6 + Vector3.UP * 0.2, Vector3(marks.sitting_man.x, man_top - 0.6, marks.sitting_man.z)])
 	views.append(["sitting_man_road", track.pos(man_s - 35.0, 0.0) + Vector3.UP * 2.3, Vector3(marks.sitting_man.x, man_top, marks.sitting_man.z)])
 	views.append(["sitting_man_road15", track.pos(man_s - 15.0, 0.0) + Vector3.UP * 2.3, Vector3(marks.sitting_man.x, man_top, marks.sitting_man.z)])
