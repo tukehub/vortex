@@ -41,6 +41,8 @@ func _ready() -> void:
 			city = a.substr(7)
 		elif a.begins_with("--qualities="):
 			qualities = Array(a.substr(12).split(","))
+	if "--sea-first" in OS.get_cmdline_user_args():
+		Sea.draw_after_ground = false
 	Quality.set_preset(qualities[0])
 	Game.race_opts.city = city
 	Game.race_opts.env = env
@@ -72,6 +74,12 @@ func _ready() -> void:
 						scene.cam.follow(player, 1.0 / 60.0)
 					cam.global_transform = scene.cam.global_transform
 					cam.fov = scene.cam.fov
+				"street_side":
+					# Facades across the pavement, the camera at the kerb.
+					var at := track.pos(straight + 60.0, 0.0)
+					var right := track.tangent(straight + 60.0).cross(Vector3.UP).normalized()
+					cam.look_at_from_position(at + Vector3(0, 1.6, 0) + right * 4.0, at + right * 40.0 + track.tangent(straight + 60.0) * 25.0 + Vector3(0, 7.0, 0), Vector3.UP)
+					cam.fov = 60.0
 				"road_far":
 					var eye := track.pos(straight, 2.5) + Vector3(0, 1.2, 0)
 					cam.look_at_from_position(eye, track.pos(straight + 120.0, 2.5) + Vector3(0, 1.0, 0), Vector3.UP)
@@ -137,6 +145,9 @@ func _ready() -> void:
 					rocks._spray_t = 0.0
 					rocks.update(eye + dir * 30.0, 0.0)
 			cam.current = true
+			# The race puts the follow probe over the player's car; without it
+			# every reflective surface would show the sky alone.
+			scene.reflections.update_focus(player_visual.global_position, track.tangent(player.s))
 			for i in 14:
 				if view == "bay_race":
 					player.s = track.mod_s(player.s + player.v / 60.0)
@@ -149,7 +160,7 @@ func _ready() -> void:
 					scene.reflections.update_focus(player_visual.global_position, track.tangent(player.s))
 				await get_tree().process_frame
 			if "--profile-frame" in OS.get_cmdline_user_args():
-				await _profile_frame(scene, q)
+				await _profile_frame(scene, q, view, env, city)
 			get_viewport().get_texture().get_image().save_png("%s/%s_%s_%s.png" % [out, env, q, view])
 			var vp := get_viewport().get_viewport_rid()
 			print("RENDER STATS %s %s %s: %d primitives, %d draw calls" % [env, q, view,
@@ -180,13 +191,14 @@ func _straight(track: RaceTrack) -> float:
 	return best
 
 ## Sample the settled camera without capture readback or warm-up in the timing.
-func _profile_frame(scene: RaceScene, tier: String) -> void:
+func _profile_frame(scene: RaceScene, tier: String, view := "", env := "", city := "") -> void:
 	var vp := get_viewport().get_viewport_rid()
 	RenderingServer.viewport_set_measure_render_time(vp, true)
 	var cpu := 0.0
 	var gpu := 0.0
 	var process_ms := 0.0
 	var start := 0
+	var gpu_frames := []
 	for i in 12:
 		if i == 4:
 			start = Time.get_ticks_usec()
@@ -194,6 +206,7 @@ func _profile_frame(scene: RaceScene, tier: String) -> void:
 		if i >= 4:
 			cpu += RenderingServer.viewport_get_measured_render_time_cpu(vp)
 			gpu += RenderingServer.viewport_get_measured_render_time_gpu(vp)
+			gpu_frames.append(RenderingServer.viewport_get_measured_render_time_gpu(vp))
 			process_ms += Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0
 	var elapsed_ms := (Time.get_ticks_usec() - start) / 8000.0
 	var emitting_slots := 0
@@ -208,6 +221,12 @@ func _profile_frame(scene: RaceScene, tier: String) -> void:
 				slots += slot.node.amount
 	var profile := {
 		"tier": tier,
+		"view": view,
+		"env": env,
+		"city": city,
+		"gpu_ms_median": WorldProfiler.stats(gpu_frames).get("median", 0.0),
+		"gpu_ms_min": WorldProfiler.stats(gpu_frames).get("min", 0.0),
+		"hardware": WorldProfiler.hardware(),
 		"scale": get_viewport().scaling_3d_scale,
 		"size": str(get_viewport().get_visible_rect().size),
 		"emitting_slots": emitting_slots,
@@ -222,5 +241,22 @@ func _profile_frame(scene: RaceScene, tier: String) -> void:
 		"texture_bytes": Performance.get_monitor(Performance.RENDER_TEXTURE_MEM_USED),
 		"shadow_m": scene.sky.sun.directional_shadow_max_distance,
 	}
+	if "--probe-cost" in OS.get_cmdline_user_args() and scene.reflections.follow.visible:
+		# One follow-probe re-render (what the race pays every probe_step
+		# metres): GPU time over the settled median, summed over the frames
+		# the probe takes to render.
+		var settled := float(profile.gpu_ms_median)
+		var probe := scene.reflections.follow
+		var away := probe.global_position + Vector3(float(Quality.p.probe_step) * 1.01, 0.0, 0.0)
+		scene.reflections.update_focus(away - Vector3(0.0, RaceReflections.FOLLOW_HEIGHT, 0.0), Vector3.FORWARD)
+		var extra := 0.0
+		var frames := []
+		for i in 10:
+			await RenderingServer.frame_post_draw
+			var g := RenderingServer.viewport_get_measured_render_time_gpu(vp)
+			frames.append(snappedf(g, 0.1))
+			extra += maxf(0.0, g - settled)
+		profile.probe_update_extra_ms = extra
+		profile.probe_update_frames_ms = frames
 	print("FRAME_PROFILE ", JSON.stringify(profile))
 	RenderingServer.viewport_set_measure_render_time(vp, false)

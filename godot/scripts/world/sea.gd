@@ -7,6 +7,11 @@ const SHADER := preload("res://shaders/sea.gdshader")
 ## Plane edge in metres: covers the chase camera's 6 km far plane from anywhere
 ## on the near grid.
 const SIZE := 26000.0
+## The water draws after the ground (render priority 1). The plane spans the
+## whole view under the land too; drawn first, every one of those pixels ran
+## the water shader before the terrain covered it. Drawn after, the depth test
+## rejects them before shading. False restores the old order (A/B only).
+static var draw_after_ground := true
 
 var mat: ShaderMaterial
 var detailed_grid: Mesh
@@ -36,6 +41,7 @@ func build(terrain: Terrain, bay := false) -> bool:
 	mat.set_shader_parameter("shore_origin", Vector2(float(terrain.near.x0), float(terrain.near.z0)))
 	mat.set_shader_parameter("shore_size", float(terrain.near.cell) * (int(terrain.near.n) - 1))
 	mat.set_shader_parameter("shore_span", terrain.water_span)
+	mat.render_priority = 1 if draw_after_ground else 0
 	material_override = mat
 	if bay:
 		flat_grid = plane

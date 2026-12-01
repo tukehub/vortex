@@ -50,6 +50,9 @@ uniform vec3 urban_tint : source_color = vec3(0.72, 0.70, 0.66);
 #include "res://shaders/square_paving.gdshaderinc"
 #include "res://shaders/terrain_coastal.gdshaderinc"
 
+// Metres where fine detail gives way to its average (Quality.p.detail_distance).
+global uniform float detail_distance;
+
 varying vec3 wpos;
 varying vec3 wnrm;
 varying float cam_dist;
@@ -113,7 +116,16 @@ void fragment() {
 		// Each scale is fetched only where it has weight: inside 120 m the far
 		// tiles, beyond 620 m the near tiles and their normals. The weights are 0
 		// where the branches switch, so a quad straddling the seam cannot show
-		// a wrong mip level. Phones skip three to six of the ~16 fetches a pixel.
+		// a wrong mip level. The blend weights come first, from the slope and the splat map, so
+		// each texture set is fetched only where it shows: grass not on bare
+		// rock, rock not on flat ground, urban only inside the urban mask.
+		rock_w = smoothstep(0.35, 0.65, slope + (vnoise(wpos.xz * 0.02) - 0.5) * 0.3);
+		rock_w = max(rock_w, alt * 0.8);
+		float grass_w = 1.0 - rock_w;
+		float urban_cover = sp.a * (1.0 - rock_w * 0.5);
+		// Normal maps fade out by detail_distance (Quality), or sooner where
+		// the near tiles give way to the far ones.
+		float nrm_w = (1.0 - far_w) * (1.0 - smoothstep(detail_distance, detail_distance * 1.6, cam_dist));
 		vec3 grass = vec3(0.0);
 		vec3 rock = vec3(0.0);
 		urban = vec3(0.0);
@@ -122,22 +134,26 @@ void fragment() {
 		n_urban = n_grass;
 		float near_w = two_scale ? 1.0 - far_w : 1.0;
 		if (near_w > 0.0) {
-			grass = texture(tex_grass, uv_n).rgb * near_w;
-			rock = texture(tex_rock, uv_n).rgb * near_w;
-			urban = texture(tex_urban, uv_n).rgb * near_w;
-			n_grass = mix(texture(tex_grass_n, uv_n).rgb, n_grass, far_w);
-			n_rock = mix(texture(tex_rock_n, uv_n).rgb, n_rock, far_w);
-			n_urban = mix(texture(tex_urban_n, uv_n).rgb, n_urban, far_w);
+			if (grass_w > 0.0) {
+				grass = texture(tex_grass, uv_n).rgb * near_w;
+				if (nrm_w > 0.0) n_grass = mix(n_grass, texture(tex_grass_n, uv_n).rgb, nrm_w);
+			}
+			if (rock_w > 0.0) {
+				rock = texture(tex_rock, uv_n).rgb * near_w;
+				if (nrm_w > 0.0) n_rock = mix(n_rock, texture(tex_rock_n, uv_n).rgb, nrm_w);
+			}
+			if (urban_cover > 0.0) {
+				urban = texture(tex_urban, uv_n).rgb * near_w;
+				if (nrm_w > 0.0) n_urban = mix(n_urban, texture(tex_urban_n, uv_n).rgb, nrm_w);
+			}
 		}
 		if (near_w < 1.0) {
-			grass += texture(tex_grass, uv_f).rgb * far_w;
-			rock += texture(tex_rock, uv_f).rgb * far_w;
-			urban += texture(tex_urban, uv_f).rgb * far_w;
+			if (grass_w > 0.0) grass += texture(tex_grass, uv_f).rgb * far_w;
+			if (rock_w > 0.0) rock += texture(tex_rock, uv_f).rgb * far_w;
+			if (urban_cover > 0.0) urban += texture(tex_urban, uv_f).rgb * far_w;
 		}
 		grass *= grass_tint;
 		urban *= urban_tint;
-		rock_w = smoothstep(0.35, 0.65, slope + (vnoise(wpos.xz * 0.02) - 0.5) * 0.3);
-		rock_w = max(rock_w, alt * 0.8);
 		base = mix(grass, rock, rock_w);
 		nrm = mix(n_grass, n_rock, rock_w);
 		rough = mix(0.92, 0.85, rock_w);

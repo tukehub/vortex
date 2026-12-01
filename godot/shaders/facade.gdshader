@@ -19,6 +19,9 @@ uniform float window_glow = 2.4;
 uniform float seed = 0.0;
 // How much of the vertex tint shows in the masonry (Vlorë's painted blocks: more).
 uniform float tint_amount = 0.24;
+// Metres where fine detail gives way to its average (Quality.p.detail_distance).
+global uniform float detail_distance;
+
 varying vec3 wpos;
 varying vec4 vcol;
 varying vec2 fuv;
@@ -60,7 +63,13 @@ void fragment() {
 	}
 	vec3 glass_wall = vcol.rgb * 0.35;
 	vec3 base = mix(wall, glass_wall, glass_w);
-	vec3 nrm = mix(texture(tex_plaster_n, tuv).rgb, vec3(0.5, 0.5, 1.0), glass_w);
+	// Plaster relief: not on glass, and gone past detail_distance x 1.6
+	// (Quality), where it is under a pixel and only its average would show.
+	vec3 nrm = vec3(0.5, 0.5, 1.0);
+	float relief = (1.0 - glass_w) * (1.0 - smoothstep(detail_distance, detail_distance * 1.6, length(wpos - CAMERA_POSITION_WORLD)));
+	if (relief > 0.0) {
+		nrm = mix(nrm, textureGrad(tex_plaster_n, tuv, tuv_dx, tuv_dy).rgb, relief);
+	}
 
 	// window glass
 	vec3 glass = mix(vec3(0.05, 0.07, 0.09), vec3(0.08, 0.1, 0.13), glass_w);

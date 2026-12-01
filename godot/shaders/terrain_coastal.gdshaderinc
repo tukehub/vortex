@@ -117,8 +117,10 @@ CoastGround coastal_surface(vec3 world, vec3 n, float distance_m, vec4 paint,
 		vec3 axes = pow(abs(n),vec3(4.));
 		axes /= dot(axes,vec3(1.));
 		if (tri > .02) {
-			vec3 x_face = textureGrad(tex_rock,p.zy/tile,dx.zy/tile,dy.zy/tile).rgb;
-			vec3 z_face = textureGrad(tex_rock,p.xy/tile,dx.xy/tile,dy.xy/tile).rgb;
+			// A side face under 2% of the blend borrows the top sample
+			// instead of a fetch of its own: most slopes face one way.
+			vec3 x_face = axes.x > .02 ? textureGrad(tex_rock,p.zy/tile,dx.zy/tile,dy.zy/tile).rgb : photo;
+			vec3 z_face = axes.z > .02 ? textureGrad(tex_rock,p.xy/tile,dx.xy/tile,dy.xy/tile).rgb : photo;
 			photo = mix(photo, x_face*axes.x + photo*axes.y + z_face*axes.z, tri);
 			if (axes.x > max(axes.y,axes.z)) {
 				arm = textureGrad(tex_limestone_arm,p.zy/tile,dx.zy/tile,dy.zy/tile).rgb;
@@ -131,8 +133,8 @@ CoastGround coastal_surface(vec3 world, vec3 n, float distance_m, vec4 paint,
 			vec2 top = textureGrad(tex_rock_n,uv,dx.xz/tile,dy.xz/tile).rg*2.-1.;
 			delta = vec3(top.x,0.,top.y);
 			if (tri > .02) {
-				vec2 side_x = textureGrad(tex_rock_n,p.zy/tile,dx.zy/tile,dy.zy/tile).rg*2.-1.;
-				vec2 side_z = textureGrad(tex_rock_n,p.xy/tile,dx.xy/tile,dy.xy/tile).rg*2.-1.;
+				vec2 side_x = axes.x > .02 ? textureGrad(tex_rock_n,p.zy/tile,dx.zy/tile,dy.zy/tile).rg*2.-1. : vec2(0.);
+				vec2 side_z = axes.z > .02 ? textureGrad(tex_rock_n,p.xy/tile,dx.xy/tile,dy.xy/tile).rg*2.-1. : vec2(0.);
 				delta = mix(delta,vec3(0.,side_x.y,side_x.x)*axes.x
 					+ delta*axes.y + vec3(side_z.x,side_z.y,0.)*axes.z,tri);
 			}

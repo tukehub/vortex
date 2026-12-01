@@ -28,6 +28,7 @@ const REFLECTION_PROBES_PER_MESH := 8
 
 const PRESETS := {
 	"low": {
+		"detail_distance": 50.0,
 		"scale": 0.7, "msaa": Viewport.MSAA_DISABLED, "fxaa": true, "mip_bias": -0.2,
 		"ssao": false, "ssao_q": RenderingServer.ENV_SSAO_QUALITY_VERY_LOW, "sdfgi": false, "ssr": false, "ssr_steps": 16,
 		"vol_fog": false, "glow": true, "glow_levels": 2,
@@ -36,6 +37,7 @@ const PRESETS := {
 		"props_dist": 350.0, "anisotropy": 1, "max_fps": 60,
 	},
 	"medium": {
+		"detail_distance": 90.0,
 		"scale": 0.9, "msaa": Viewport.MSAA_2X, "fxaa": false, "mip_bias": -0.35,
 		"ssao": true, "ssao_q": RenderingServer.ENV_SSAO_QUALITY_VERY_LOW, "sdfgi": false, "ssr": true, "ssr_steps": 24,
 		"vol_fog": false, "glow": true, "glow_levels": 3,
@@ -44,6 +46,7 @@ const PRESETS := {
 		"props_dist": 600.0, "anisotropy": 2, "max_fps": 60,
 	},
 	"high": {
+		"detail_distance": 140.0,
 		"scale": 1.0, "msaa": Viewport.MSAA_2X, "fxaa": false, "mip_bias": 0.0,
 		"ssao": true, "ssao_q": RenderingServer.ENV_SSAO_QUALITY_LOW, "sdfgi": true, "ssr": true, "ssr_steps": 48,
 		"vol_fog": true, "glow": true, "glow_levels": 4,
@@ -122,6 +125,10 @@ func _derive_budget() -> void:
 	p.fx_sparks = stage < 2 and preset != "low"
 	p.lamp_lights = mini(int(p.lamp_lights), [14, 6, 3, 2][stage])
 	p.shadow_dist = maxf(50.0, float(p.shadow_dist) * (1.0 - stage * 0.15))
+	# Distance shader LOD: past this many metres the road, terrain and facade
+	# shaders draw the average of their fine detail (fewer texture fetches and
+	# no normal maps). Under pressure it comes closer.
+	p.detail_distance = float(p.detail_distance) * [1.0, 0.85, 0.7, 0.55][stage]
 	var tree: Array = TREE_QUALITY[preset]
 	var distance_scale: float = [1.0, 0.92, 0.81, 0.70][stage]
 	p.tree_near_m = float(tree[0]) * distance_scale
@@ -136,7 +143,9 @@ func _derive_budget() -> void:
 	p.probe = bool(p.probe) and stage < 3
 	# Each step is six cube-face scene renders plus a radiance filter; at
 	# racing speed medium re-rendered almost continuously at 45 m.
-	p.probe_step = 30.0 if preset == "high" else 90.0
+	# Under pressure the probe re-renders less often and with coarser meshes.
+	p.probe_step = (30.0 if preset == "high" else 90.0) * [1.0, 1.25, 1.5, 1.5][stage]
+	p.probe_lod = [4.0, 6.0, 8.0, 8.0][stage]
 	p.landmark_probes = 6 if preset == "high" and stage < 2 else 0
 	# Street furniture (3.4): benches, bins and bollards only where there is room.
 	p.street_small = preset != "low" and stage < 2
@@ -169,6 +178,7 @@ func _derive_budget() -> void:
 		for key in MESH_OMNI_SHARE:
 			p[key] = mini(int(p[key]), int(MESH_OMNI_SHARE[key]))
 	Engine.max_fps = _fps_cap()
+	RenderingServer.global_shader_parameter_set("detail_distance", float(p.detail_distance))
 
 
 ## Menus left alone draw at 30 FPS: the turning garage car does not need 60,
@@ -208,10 +218,10 @@ func snapshot() -> Dictionary:
 	var result := governor.snapshot()
 	result.merge({"preset": preset, "adaptive": adaptive_enabled, "render_scale": p.scale,
 		"rain_density": p.rain_density, "mirror_interval": p.mirror_interval,
-		"mirror_width": p.mirror_width, "fx_light_limit": p.fx_light_limit,
+		"mirror_width": p.mirror_width, "detail_distance": p.detail_distance, "fx_light_limit": p.fx_light_limit,
 		"lamp_lights": p.lamp_lights, "renderer": renderer}, true)
 	result.merge({"paint_flakes": p.paint_flakes, "speed_post": p.speed_post, "driving_cars": p.driving_cars,
-		"probe": p.probe, "landmark_probes": p.landmark_probes,
+		"probe": p.probe, "landmark_probes": p.landmark_probes, "probe_step": p.probe_step, "probe_lod": p.probe_lod,
 		"msaa": int(p.msaa), "fxaa": bool(p.fxaa), "mip_bias": float(p.mip_bias),
 		"player_shadow": bool(p.player_shadow), "car_shadows": bool(p.car_shadows)})
 	# What the renderer was really asked to draw, for PROFILE comparisons.

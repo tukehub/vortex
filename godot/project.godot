@@ -94,3 +94,10 @@ camera/depth_of_field/depth_of_field_bokeh_shape=0
 camera/depth_of_field/depth_of_field_bokeh_quality=0
 limits/time/time_rollover_secs=3600.0
 shading/overrides/force_vertex_shading.mobile=false
+
+[shader_globals]
+
+detail_distance={
+"type": "float",
+"value": 90.0
+}

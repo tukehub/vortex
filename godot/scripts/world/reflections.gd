@@ -56,6 +56,10 @@ func _probe(size: Vector3, box_projection: bool) -> ReflectionProbe:
 	probe.intensity = 1.0
 	probe.ambient_mode = ReflectionProbe.AMBIENT_DISABLED
 	probe.max_distance = 160.0
+	# A probe face is 256 px and its contents are blurred by the roughness of
+	# whatever reflects it: coarser mesh LODs than the camera's are invisible
+	# there, and each re-render draws far fewer triangles (Quality.p.probe_lod).
+	probe.mesh_lod_threshold = float(Quality.p.get("probe_lod", 4.0))
 	return probe
 
 
@@ -96,8 +100,12 @@ func build_landmarks(track: RaceTrack, anchors: Array) -> void:
 
 
 func _apply_budget() -> void:
+	var lod := float(Quality.p.get("probe_lod", 4.0))
 	if follow != null:
 		follow.visible = bool(Quality.p.probe) and _has_focus
+		follow.mesh_lod_threshold = lod
+	for probe in landmark_probes:
+		probe.mesh_lod_threshold = lod
 	var count := int(Quality.p.get("landmark_probes", 0))
 	for i in landmark_probes.size():
 		landmark_probes[i].visible = i < count

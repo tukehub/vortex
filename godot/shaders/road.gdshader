@@ -41,6 +41,13 @@ uniform float showcase_direction = 1.0;
 const float ASPHALT_MEAN = 0.107;
 // Cracks are its darkest ~4%; they fill to the median tone.
 const float ASPHALT_FILL = 0.093;
+// Its mean linear colour and the ARM map's mean roughness (green): what the
+// distant, single-sample asphalt keeps.
+const vec3 ASPHALT_RGB = vec3(0.111, 0.109, 0.097);
+const float ASPHALT_ROUGH = 0.770;
+// Metres from the camera where fine surface detail gives way to its average
+// (Quality.p.detail_distance; shared with terrain and facades).
+global uniform float detail_distance;
 
 varying vec2 ruv;
 varying vec3 wpos;
@@ -92,19 +99,32 @@ void fragment() {
 	// rotated copy they crossed every 5-7 m and the road read as laid in
 	// slabs. Keep the aggregate, fill the cracks: the darkest texels are
 	// lifted to the photo's median tone and lose their groove.
+	// Distance LOD (Quality: detail_distance). Up close: two asphalt samples,
+	// two normal samples and the roughness map. Past detail_distance the grain
+	// is a few pixels across: one colour sample, its contrast scaled to what
+	// the two-sample blend has (the mean of two independent samples keeps
+	// 1/sqrt(2) of the deviation), the mean roughness and a flat normal.
+	// Four of five fetches go; in between the two are blended.
+	float coarse = smoothstep(detail_distance * 0.6, detail_distance, length(wpos - CAMERA_POSITION_WORLD));
 	vec3 a1 = texture(tex_asphalt, tuv).rgb;
-	vec3 a2 = texture(tex_asphalt, tuv2).rgb;
 	float crack1 = smoothstep(0.45, 0.22, dot(a1, vec3(0.333)) / ASPHALT_MEAN);
-	float crack2 = smoothstep(0.45, 0.22, dot(a2, vec3(0.333)) / ASPHALT_MEAN);
 	a1 = mix(a1, vec3(ASPHALT_FILL), crack1);
-	a2 = mix(a2, vec3(ASPHALT_FILL), crack2);
-	vec3 asphalt = mix(a1, a2, 0.5) * asphalt_tint;
-	vec3 n1 = mix(texture(tex_asphalt_n, tuv).rgb, vec3(0.5, 0.5, 1.0), crack1);
-	vec3 n2 = mix(texture(tex_asphalt_n, tuv2).rgb, vec3(0.5, 0.5, 1.0), crack2);
-	// The second sample's UVs are rotated 90 degrees; rotate its tangent-space
-	// direction back before blending or the surface grain lights incorrectly.
-	vec3 nrm = mix(n1, vec3(1.0 - n2.g, n2.r, n2.b), 0.5);
-	float aggregate = texture(tex_asphalt_r, tuv).g;  // asphalt_02 ARM: G = roughness
+	vec3 asphalt = ASPHALT_RGB + (a1 - ASPHALT_RGB) * 0.7071;
+	vec3 nrm = vec3(0.5, 0.5, 1.0);
+	float aggregate = ASPHALT_ROUGH;
+	if (coarse < 1.0) {
+		vec3 a2 = texture(tex_asphalt, tuv2).rgb;
+		float crack2 = smoothstep(0.45, 0.22, dot(a2, vec3(0.333)) / ASPHALT_MEAN);
+		a2 = mix(a2, vec3(ASPHALT_FILL), crack2);
+		asphalt = mix(mix(a1, a2, 0.5), asphalt, coarse);
+		vec3 n1 = mix(texture(tex_asphalt_n, tuv).rgb, vec3(0.5, 0.5, 1.0), crack1);
+		vec3 n2 = mix(texture(tex_asphalt_n, tuv2).rgb, vec3(0.5, 0.5, 1.0), crack2);
+		// The second sample's UVs are rotated 90 degrees; rotate its tangent-space
+		// direction back before blending or the surface grain lights incorrectly.
+		nrm = mix(mix(n1, vec3(1.0 - n2.g, n2.r, n2.b), 0.5), nrm, coarse);
+		aggregate = mix(texture(tex_asphalt_r, tuv).g, aggregate, coarse);  // asphalt_02 ARM: G = roughness
+	}
+	asphalt *= asphalt_tint;
 	float rough = aggregate * 0.45 + 0.5;
 	// A darker, matte gutter ties the asphalt to the physical curb. The outer
 	// edge blends toward the shoulder instead of reading as a bright raised slab.
