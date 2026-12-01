@@ -102,6 +102,17 @@ var staged := false
 ## True once the city, the race and the UI exist; `built` fires then.
 var is_built := false
 signal built
+## Milliseconds each part of the city took to build (WorldProfiler,
+## RaceBenchmark): terrain, road, buildings, props... in build order.
+var load_ms := {}
+var _load_t := 0
+
+
+## Close the current load step under `label` and start the next.
+func _mark(label: String) -> void:
+	var now := Time.get_ticks_usec()
+	load_ms[label] = snappedf((now - _load_t) / 1000.0, 0.1)
+	_load_t = now
 
 
 func _ready() -> void:
@@ -111,10 +122,20 @@ func _ready() -> void:
 	if staged:
 		set_process(false)
 		set_process_unhandled_input(false)
+	var t0 := Time.get_ticks_usec()
+	_load_t = t0
 	await _build_world()
 	_build_race()
+	_mark("race")
 	await _stage(0.97)
+	_load_t = Time.get_ticks_usec()
 	_build_ui()
+	_mark("ui")
+	var sum := 0.0
+	for k: String in load_ms:
+		sum += float(load_ms[k])
+	load_ms["total_work"] = snappedf(sum, 0.1)
+	load_ms["wall"] = snappedf((Time.get_ticks_usec() - t0) / 1000.0, 0.1)
 	Quality.budget_changed.connect(_apply_render_budget)
 	set_process(true)
 	set_process_unhandled_input(true)
@@ -191,13 +212,16 @@ func _build_world() -> void:
 	terrain = Terrain.new()
 	add_child(terrain)
 	terrain.load_city(city_id, splat)
+	_mark("terrain")
 	sea = Sea.new()
 	if sea.build(terrain, city_id == "vlore"):
 		add_child(sea)
 	else:
 		sea.free()
 		sea = null
+	_mark("sea")
 	await _stage(0.12)
+	_load_t = Time.get_ticks_usec()
 	var reverse := bool(Game.race_setting("reverse"))
 	track = RaceTrack.load_city(city_id, reverse)
 	route_guide = RouteGuide.new(track)
@@ -208,6 +232,7 @@ func _build_world() -> void:
 	if city_id == "tirane":
 		sky.rain.set_tirana_profile(track.half_w)
 	sky.apply(env_id)
+	_mark("track_sky")
 	road = RoadMesh.new()
 	add_child(road)
 	var boulevard_data := VloreBoulevard.load_data(city_id)
@@ -216,7 +241,9 @@ func _build_world() -> void:
 	road.build(track, float(tj.get("hw", track.half_w)), sky.wet, terrain.base_height_at, reverse)
 	road.set_layout(int(tj.get("lanes", 4)), bool(tj.get("one_way", false)))
 	road.add_island_aprons(track)
+	_mark("road")
 	await _stage(0.3)
+	_load_t = Time.get_ticks_usec()
 	if tj.has("tunnel"):
 		var tunnel := preload("res://scripts/world/vlore_tunnel.gd").new()
 		tunnel.name = "UjiIFtohteTunnel"
@@ -246,7 +273,9 @@ func _build_world() -> void:
 	road.add_child(route_signs)
 	route_signs.build(track, route_guide, terrain.base_height_at, tj.get("views", []))
 	RaceReflections.hide_detail(route_signs.posts)
+	_mark("road_features")
 	await _stage(0.38)
+	_load_t = Time.get_ticks_usec()
 	buildings = Buildings.new()
 	var side_path := "res://assets/cities/%s/roads.glb" % city_id
 	if Quality.preset != "low" and ResourceLoader.exists(side_path):
@@ -258,24 +287,32 @@ func _build_world() -> void:
 			ribbon.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			ribbon.visibility_range_end = 750.0
 			ribbon.visibility_range_end_margin = 75.0
+	_mark("side_roads")
 	await _stage(0.45)
+	_load_t = Time.get_ticks_usec()
 	var bld := buildings
 	add_child(bld)
 	bld.load_city(city_id)
 	bld.set_env(sky.night, sky.wet)
+	_mark("buildings")
 	await _stage(0.56)
+	_load_t = Time.get_ticks_usec()
 	if FileAccess.file_exists(CityRiver.path_for(city_id)):
 		river = CityRiver.new()
 		add_child(river)
 		river.build(city_id, terrain, track)
 		river.set_env(sky.wet, sky.night)
+	_mark("river")
 	await _stage(0.63)
+	_load_t = Time.get_ticks_usec()
 	if FileAccess.file_exists(OldQuarter.path_for(city_id)):
 		quarters = OldQuarter.new()
 		add_child(quarters)
 		quarters.build(city_id, terrain)
 		quarters.set_night(sky.night)
+	_mark("old_quarters")
 	await _stage(0.74)
+	_load_t = Time.get_ticks_usec()
 	if FileAccess.file_exists(VloreInfill.path_for(city_id)):
 		infill = VloreInfill.new()
 		add_child(infill)
@@ -285,13 +322,17 @@ func _build_world() -> void:
 		boulevard = VloreBoulevard.new()
 		add_child(boulevard)
 		boulevard.build(track, boulevard_data, road.street, terrain)
+	_mark("infill_boulevard")
 	await _stage(0.78)
+	_load_t = Time.get_ticks_usec()
 	props = Props.new()
 	add_child(props)
 	props.load_city(city_id, terrain, track, reverse)
 	props.set_night(sky.night)
 	road.set_crossings(track, props.road_marks.get("crossings", []), true)
+	_mark("props_landmarks")
 	await _stage(0.9)
+	_load_t = Time.get_ticks_usec()
 	reflections = RaceReflections.new()
 	reflections.name = "Reflections"
 	add_child(reflections)
@@ -301,6 +342,7 @@ func _build_world() -> void:
 		RaceReflections.hide_detail(props.street)
 	pine_forest = get_node_or_null("PineForest") as Node3D
 	_setup_pines()
+	_mark("reflections_rocks")
 	terrain.set_env(sky.wet, 0.0, sky.night)
 	if sea != null:
 		sea.set_env(sky.wet, sky.night)

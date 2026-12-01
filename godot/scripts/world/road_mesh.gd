@@ -12,6 +12,9 @@ const SKIRT := 6.0
 const KERB_RED := Color(0.58, 0.075, 0.055)
 const KERB_WHITE := Color(0.72, 0.72, 0.68)
 
+## Length of the road's spatial chunks in metres (0: one mesh for the lap).
+static var chunk_length := 0.0
+
 var surface_mat: ShaderMaterial
 var kerb_mat: StandardMaterial3D
 var skirt_mat: StandardMaterial3D
