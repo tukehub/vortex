@@ -175,41 +175,41 @@ func _terrain(city: String) -> void:
 	check(counts[0] == counts[tile], "the tiles hold the whole ring (%d vs %d triangles)" % [counts[0], counts[tile]])
 	# Near-grid HLOD blocks: 2x2 chunks, coarser than the four, every 15 m
 	# vertex of their edge kept (no crack against a finer neighbour).
-	var t := Terrain.new()
-	add_child(t)
-	t.load_city(city, load("res://assets/cities/%s/splat.png" % city))
-	check(t.near_groups.size() >= 40, "near blocks built (%d)" % t.near_groups.size())
-	var block: MeshInstance3D = t.near_groups[0]
+	var nt := Terrain.new()
+	add_child(nt)
+	nt.load_city(city, load("res://assets/cities/%s/splat.png" % city))
+	check(nt.near_groups.size() >= 40, "near blocks built (%d)" % nt.near_groups.size())
+	var block: MeshInstance3D = nt.near_groups[0]
 	check(is_equal_approx(block.visibility_range_begin, Terrain.NEAR_HLOD_BEGIN), "a block takes over far away")
 	var members := 0
 	var member_tris := 0
-	for mi in t.chunks:
+	for mi in nt.chunks:
 		if mi.get_node_or_null(mi.visibility_parent) == block:
 			members += 1
 			member_tris += WorldProfiler.mesh_triangles(mi.mesh)
 	check(members == 4 and WorldProfiler.mesh_triangles(block.mesh) * 4 < member_tris, "a block stands for four chunks at a quarter of their triangles or less")
-	var half := Terrain.CHUNK * float(t.near.cell)
+	var half := Terrain.CHUNK * float(nt.near.cell)
 	var edge := {}
 	for v: Vector3 in block.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
 		if absf(absf(v.x) - half) < 0.01 or absf(absf(v.z) - half) < 0.01:
 			edge[Vector2(v.x, v.z).snapped(Vector2.ONE)] = true
 	check(edge.size() == Terrain.CHUNK * 2 * 4, "the block's edge keeps every 15 m vertex (%d)" % edge.size())
-	t.free()
+	nt.free()
 	check(probe[tile] < 0.01, "every tile vertex stands on the far grid (%.3f m off)" % probe[tile])
 	Terrain.far_tile_cells = tile
 	Terrain.use_cache = true
 	# The cache: a second load reads the meshes back, the same terrain.
 	var sig := []
 	for pass_i in 2:
-		var t := Terrain.new()
-		add_child(t)
-		t.load_city(city, load("res://assets/cities/%s/splat.png" % city))
+		var ct := Terrain.new()
+		add_child(ct)
+		ct.load_city(city, load("res://assets/cities/%s/splat.png" % city))
 		var tris := 0
 		var at := Vector3.ZERO
-		for mi in t.chunks + t.far_tiles + t.detail_chunks:
+		for mi in ct.chunks + ct.far_tiles + ct.detail_chunks:
 			tris += WorldProfiler.mesh_triangles(mi.mesh)
 			at += mi.position
-		sig.append([t.from_cache, tris, t.chunks.size(), t.far_tiles.size(), at.snapped(Vector3.ONE), t.height_at(100, -200)])
-		t.free()
+		sig.append([ct.from_cache, tris, ct.chunks.size(), ct.far_tiles.size(), at.snapped(Vector3.ONE), ct.height_at(100, -200)])
+		ct.free()
 	check(sig[1][0] and sig[1].slice(1) == sig[0].slice(1), "the cached terrain is the built one (%s / %s)" % [sig[0], sig[1]])
 	check(DirAccess.get_files_at(Terrain.CACHE_DIR).size() <= Terrain.CACHE_KEEP, "the cache keeps at most %d cities" % Terrain.CACHE_KEEP)
