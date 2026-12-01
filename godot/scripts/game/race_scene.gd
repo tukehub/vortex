@@ -70,6 +70,13 @@ var state := "intro"
 var acc := 0.0
 var dropped_sim_time := 0.0
 var _previous_poses: Array[Dictionary] = []
+## Every car's pose between the last two steps, sampled once a frame and
+## shared by the camera, the car visuals and the mirror view (frame_poses()).
+var _poses: Array[Dictionary] = []
+## Cleared at the start of every _process(): a pose never outlives its frame,
+## even when tests drive _process() several times in one engine frame.
+var _poses_fresh := false
+var _poses_acc := NAN
 var cd_t := 0.0
 var cd_n := 4
 var fin_t := 0.0
@@ -779,7 +786,23 @@ static func finish_time_scale(since_finish: float) -> float:
 	return lerpf(FINISH_SLOW_SCALE, 1.0, back * back * (3.0 - 2.0 * back))
 
 
+## The cars' interpolated poses for this frame, sampled the first time they
+## are asked for (after this frame's simulation steps) and reused after.
+## Anything that steps the race afterwards in the same frame must clear
+## _poses_fresh.
+func frame_poses() -> Array[Dictionary]:
+	if not _poses_fresh or acc != _poses_acc or _poses.size() != race.cars.size():
+		_poses_fresh = true
+		_poses_acc = acc
+		_poses.resize(race.cars.size())
+		var alpha := acc / DT
+		for i in race.cars.size():
+			_poses[i] = RenderPose.sample(_previous_poses[i], race.cars[i], alpha, track.L)
+	return _poses
+
+
 func _process(dt: float) -> void:
+	_poses_fresh = false
 	if paused:
 		return
 	if profile_sections:
@@ -850,6 +873,7 @@ func _process(dt: float) -> void:
 					if state == "finish":
 						finish_speed_limit = maxf(6.0, finish_speed_limit - 8.0 * DT)
 						player.v = minf(player.v, finish_speed_limit)
+				_poses_fresh = false
 				_section("simulation")
 				_events()
 				_median_feedback()
@@ -862,8 +886,7 @@ func _process(dt: float) -> void:
 						hud.center(Data.t("race.last_500"), "", 2.0)
 						Sfx.play("lap", "UI", -4.0)
 				_section("events_hud")
-				var player_index := race.cars.find(player)
-				var player_pose := RenderPose.sample(_previous_poses[player_index], player, acc / DT, track.L)
+				var player_pose := frame_poses()[race.cars.find(player)]
 				if state == "finish":
 					cam.follow_finish(player, dt, player_pose)
 				else:
@@ -874,20 +897,20 @@ func _process(dt: float) -> void:
 					if fin_t > 4.2:
 						_show_results()
 	_section("camera_audio")
+	var racing := state == "race" or state == "finish"
+	var poses: Array[Dictionary] = []
+	if racing:
+		poses = frame_poses()
 	for i in cars.size():
-		var pose := {}
-		if state in ["race", "finish"]:
-			pose = RenderPose.sample(_previous_poses[i], race.cars[i], acc / DT, track.L)
-		cars[i].apply_state(race.cars[i], track, dt, pose)
+		cars[i].apply_state(race.cars[i], track, dt, poses[i] if racing else {})
 	_section("car_visuals")
 	# Weapons are drawn at the same point between two steps as the cars.
 	effects.alpha = clampf(acc / DT, 0.0, 1.0) if state in ["race", "finish"] else 1.0
 	effects.bloomless = not sky.env.glow_enabled
 	effects.driving.set_light(lerpf(1.0, 0.32, sky.night))
 	CarVisual.update_headlight_budget(cars, cam.global_position)
-	var view_pose := {}
-	if state in ["race", "finish"]:
-		view_pose = RenderPose.sample(_previous_poses[race.cars.find(player)], player, acc / DT, track.L)
+	var player_index := race.cars.find(player)
+	var view_pose: Dictionary = poses[player_index] if racing else {}
 	_section("effects_lights")
 	views.update_pose(player, view_pose, dt)
 	speed_feedback.update(player, state == "race", dt)
@@ -897,10 +920,15 @@ func _process(dt: float) -> void:
 	if sea_rocks != null:
 		sea_rocks.update(cam.global_position, dt)
 	_section("vegetation_rocks")
-	var player_s := track.geo(player.s, player.via)
-	reflections.update_focus(track.pos(player_s, player.d), track.tangent(player_s))
+	# The player's car has just been placed on the track: its point and
+	# direction there serve the reflection probe and the rain as well.
+	var player_visual: CarVisual = cars[player_index]
+	reflections.update_focus(player_visual.track_point, player_visual.track_tangent)
 	if sky.wet > 0.01:
-		sky.set_rain_ground(track.pos(player_s, 0.0 if city_id == "tirane" else player.d), track.tangent(player_s))
+		var rain_at := player_visual.track_point
+		if city_id == "tirane":
+			rain_at = track.pos(track.geo(player.s, player.via), 0.0)
+		sky.set_rain_ground(rain_at, player_visual.track_tangent)
 	Sfx.listener_pos = cam.global_position
 	if state in ["race", "finish"]:
 		Sfx.set_mix(Sfx.danger_of(player), Sfx.space_near(cam.global_position, props.landmarks))
@@ -1259,6 +1287,7 @@ func _online_frame(dt: float) -> void:
 			break
 		acc -= DT
 		steps += 1
+	_poses_fresh = false
 	if steps == 0 and acc >= DT:
 		_net_stall_t += dt
 		_net_recent_stall = 3.0
@@ -1289,7 +1318,7 @@ func _online_frame(dt: float) -> void:
 			last500 = true
 			hud.center(Data.t("race.last_500"), "", 2.0)
 			Sfx.play("lap", "UI", -4.0)
-	var player_pose := RenderPose.sample(_previous_poses[race.cars.find(player)], player, acc / DT, track.L)
+	var player_pose := frame_poses()[race.cars.find(player)]
 	if state == "finish":
 		cam.follow_finish(player, dt, player_pose)
 		fin_t += dt

@@ -1,5 +1,8 @@
 extends RefCounted
 ## Render between fixed simulation steps without modifying the simulation itself.
+## RaceScene.frame_poses() samples each car once a frame; the camera, the car
+## visuals and the mirror view all read that one pose.
+
 
 static func capture(c: CarState) -> Dictionary:
 	return {"progress": c.progress, "s": c.s, "d": c.d, "yaw": c.yaw,
@@ -8,14 +11,17 @@ static func capture(c: CarState) -> Dictionary:
 
 static func sample(previous: Dictionary, c: CarState, alpha: float, length: float) -> Dictionary:
 	# Do not draw a path across the track when a car is reset or teleported.
-	if previous.is_empty() or (float(previous.wreck_t) > 0.0 and c.wreck_t <= 0.0) \
-			or absf(c.progress - float(previous.progress)) > 10.0 \
-			or absf(c.d - float(previous.d)) > 10.0:
+	if previous.is_empty():
+		return capture(c)
+	var progress: float = previous.progress
+	var d: float = previous.d
+	var wreck_t: float = previous.wreck_t
+	if (wreck_t > 0.0 and c.wreck_t <= 0.0) or absf(c.progress - progress) > 10.0 or absf(c.d - d) > 10.0:
 		return capture(c)
 	var a := clampf(alpha, 0.0, 1.0)
 	return {
-		"s": fposmod(lerpf(float(previous.progress), c.progress, a), length),
-		"d": lerpf(float(previous.d), c.d, a),
+		"s": fposmod(lerpf(progress, c.progress, a), length),
+		"d": lerpf(d, c.d, a),
 		"yaw": lerp_angle(float(previous.yaw), c.yaw, a),
 		"hop": lerpf(float(previous.hop), c.hop, a),
 		# The frames agree where a car switches sides round an island.

@@ -861,12 +861,22 @@ static func spin_offset(spin_t: float, spin_dir: int) -> float:
 
 
 ## Place and animate from the sim state. Call once per rendered frame.
+## Where apply_state() last put the car on the track (its lane, before hop,
+## lift or the median), and the track's direction there: the race scene
+## reuses them for the reflection probe and the rain instead of asking again.
+var track_point := Vector3.ZERO
+var track_tangent := Vector3.FORWARD
+
+
 func apply_state(c: CarState, track: RaceTrack, dt: float, pose: Dictionary = {}) -> void:
 	_apply_damage(c)
 	# Round an island on the other carriageway, its frame (RaceTrack.geo).
 	var s := track.geo(float(pose.get("s", c.s)), int(pose.get("via", c.via)))
-	var p := track.pos(s, float(pose.get("d", c.d)))
+	var d_now := float(pose.get("d", c.d))
+	var p := track.pos(s, d_now)
 	var t := track.tangent(s)
+	track_point = p
+	track_tangent = t
 	var yaw_g := atan2(-t.x, -t.z) - float(pose.get("yaw", c.yaw))
 	if c.spin_t > 0.0:
 		yaw_g += spin_offset(c.spin_t, c.spin_dir)
@@ -891,7 +901,6 @@ func apply_state(c: CarState, track: RaceTrack, dt: float, pose: Dictionary = {}
 	p.y += float(pose.get("hop", c.hop)) + lift
 	# Lungomare's median: each side of the car rides up its own wheels' height
 	# of the hump, through a stiff suspension (about 40 ms to settle).
-	var d_now := float(pose.get("d", c.d))
 	var lift_l := track.median_lift(s, d_now - WHEEL_TRACK * 0.5)
 	var lift_r := track.median_lift(s, d_now + WHEEL_TRACK * 0.5)
 	var settle := 1.0 - exp(-maxf(dt, 0.0) * 26.0)
@@ -902,7 +911,7 @@ func apply_state(c: CarState, track: RaceTrack, dt: float, pose: Dictionary = {}
 	base_pos = p
 	var b := Basis.from_euler(Vector3(pitch, yaw_g, roll))
 	global_transform = Transform3D(b, p + _wreck_pivot(c, b))
-	var ground := track.pos(s, d_now)
+	var ground := track_point
 	ground.y += 0.025 + track.median_lift(s, d_now)
 	contact_shadow.global_transform = Transform3D(Basis.from_euler(Vector3(asin(clampf(t.y, -0.5, 0.5)), yaw_g, 0.0)), ground)
 	contact_shadow.transparency = clampf((float(pose.get("hop", c.hop)) + lift) / 1.5, 0.0, 1.0)

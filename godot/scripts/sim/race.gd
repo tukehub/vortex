@@ -76,7 +76,14 @@ var humans: Array[CarState] = []
 var pickup_director: PickupDirector
 ## Left out of state_hash(): static data, presentation queues and references
 ## written separately.
-const SKIP_HASH := ["track", "events", "player", "humans", "cars", "order", "opt", "pickup_director", "diff", "handling"]
+## tests/sim_benchmark: microseconds spent in each phase of step(), summed
+## while `profile` is on. Static, so never part of the state or its hash.
+static var profile := false
+static var profile_us := {}
+const SKIP_HASH := ["track", "events", "player", "humans", "cars", "order", "opt", "pickup_director", "diff", "handling",
+	"_frame"]
+## Scratch for physics(): one track sample reused every call (not state).
+var _frame := RaceTrack.Sample.new()
 
 
 ## opt keys: laps, diff (0..2), seed, wet, assist (bool), brake_assist (bool),
@@ -357,15 +364,24 @@ func car_behind(c: CarState, range_m: float) -> CarState:
 
 
 func step(dt: float) -> void:
+	var t0 := Time.get_ticks_usec() if profile else 0
 	time += dt
 	if pickup_director != null:
 		pickup_director.advance(self, dt)
+	if profile:
+		t0 = _lap("director", t0)
 	for c in cars:
 		if not c.is_player or c.finished or c.autopilot:
 			ai_drive(c, dt)
+	if profile:
+		t0 = _lap("ai", t0)
 	for c in cars:
 		physics(c, dt)
+	if profile:
+		t0 = _lap("physics", t0)
 	collisions(dt)
+	if profile:
+		t0 = _lap("collisions", t0)
 	for c in cars:
 		if not c.ctrl.discard.is_empty():
 			if not discard_item(c, c.ctrl.discard):
@@ -398,10 +414,16 @@ func step(dt: float) -> void:
 		if c.ctrl.boost:
 			c.ctrl.boost = false
 			use_skill_boost(c)
+	if profile:
+		t0 = _lap("items_input", t0)
 	update_pickups(dt)
+	if profile:
+		t0 = _lap("pickups", t0)
 	update_projs(dt)
 	update_mines(dt)
 	update_domes(dt)
+	if profile:
+		t0 = _lap("weapons", t0)
 	# laps
 	for c in cars:
 		var li := int(floor(c.progress / L))
@@ -426,6 +448,14 @@ func step(dt: float) -> void:
 	# rubber band + difficulty (bots only)
 	for c in cars:
 		c.vmax_mul = 1.0 if c.is_player else diff.speed * c.ai.skill * rubber_band(c)
+	if profile:
+		_lap("laps_order", t0)
+
+
+static func _lap(phase: String, t0: int) -> int:
+	var now := Time.get_ticks_usec()
+	profile_us[phase] = int(profile_us.get(phase, 0)) + now - t0
+	return now
 
 
 ## Speed factor that keeps the field together, from the numbers in Data.DIFFS.
@@ -438,11 +468,21 @@ func rubber_band(c: CarState) -> float:
 	if player != null and not player.finished:
 		var behind := (player.progress - c.progress) / maxf(1.0, float(diff.band))
 		mul += clampf(behind, 0.0, 1.0) * float(diff.catch_up) - clampf(-behind, 0.0, 1.0) * float(diff.lead_drag)
-	# `order` is current: finished cars first, then by progress.
-	var racing := order.filter(func(o: CarState) -> bool: return not o.finished)
-	if racing.size() > 1 and racing[0] == c:
+	# `order` is current: finished cars first, then by progress. Only the
+	# first two still racing matter (no filtered copy of the order per bot).
+	var first: CarState = null
+	var second: CarState = null
+	for o in order:
+		if o.finished:
+			continue
+		if first == null:
+			first = o
+		else:
+			second = o
+			break
+	if second != null and first == c:
 		var gap := float(diff.runaway_gap)
-		var clear: float = c.progress - racing[1].progress
+		var clear: float = c.progress - second.progress
 		mul -= clampf((clear - gap) / maxf(1.0, gap), 0.0, 1.0) * float(diff.runaway_drag)
 	return mul
 
@@ -578,7 +618,10 @@ func physics(c: CarState, dt: float) -> void:
 	var cc := c.steer * c_max
 	# Round an island on the other carriageway, the frame is that road's.
 	var g := T.geo(c.s, c.via) - c.s
-	var k := T.curv(c.s + g)
+	# One lookup of the frame under the car: curvature now, and the start of
+	# this tick's move (position, tangent, normal) below.
+	var here := T.sample(_frame, c.s + g, c.d)
+	var k := here.curv
 	# Tight inside bends must not turn a small steering offset into a
 	# near-threefold burst of track progress and camera speed.
 	var dsdt := v * cos(c.yaw) / maxf(0.8, 1.0 - k * c.d)
@@ -604,9 +647,9 @@ func physics(c: CarState, dt: float) -> void:
 	# sample normals. At a few sharp bends its local geometry can differ enough
 	# to multiply world speed or even fold backwards at the road edge. Measure
 	# the actual segment and constrain progress to the intended forward travel.
-	var origin := T.pos(c.s + g, c.d)
-	var tangent3 := T.tangent(c.s + g)
-	var normal3 := T.normal(c.s + g)
+	var origin := here.point
+	var tangent3 := here.tangent
+	var normal3 := here.normal
 	var tangent := Vector2(tangent3.x, tangent3.z).normalized()
 	var normal := Vector2(normal3.x, normal3.z).normalized()
 	var base_delta := Vector2.ZERO
@@ -734,11 +777,19 @@ func _footprint_radius(axis: Vector2, forward: Vector2, side: Vector2) -> float:
 
 func collisions(dt: float = 1.0 / 60.0) -> void:
 	var T := track
-	for i in cars.size():
+	var n := cars.size()
+	# Whether each car's s lies where the passes are joined, looked up once
+	# per car and s (a contact moves s, and then it is looked up again).
+	var joined_at := PackedFloat64Array()
+	var joined := PackedByteArray()
+	joined_at.resize(n)
+	joined_at.fill(NAN)
+	joined.resize(n)
+	for i in n:
 		var a := cars[i]
 		if a.finished or a.wreck_t > 0.0:
 			continue
-		for j in range(i + 1, cars.size()):
+		for j in range(i + 1, n):
 			var b := cars[j]
 			if b.finished or b.wreck_t > 0.0:
 				continue
@@ -747,13 +798,22 @@ func collisions(dt: float = 1.0 / 60.0) -> void:
 			# Where the two passes share one road, a car on the far side can
 			# meet one from the other pass, far away along the lap.
 			var across_passes := false
-			var ga := T.geo(a.s, a.via)
-			var gb := T.geo(b.s, b.via)
 			if absf(T.wrap_s(b.s - a.s)) > 8.0 or absf(b.d - a.d) > 8.0 or a.via != b.via:
 				# Round an island the wrong way, a car meets the other pass's.
-				if not (T.joined(a.s) and T.joined(b.s)) and a.via == 0 and b.via == 0:
-					continue
+				if a.via == 0 and b.via == 0:
+					if joined_at[i] != a.s:
+						joined_at[i] = a.s
+						joined[i] = 1 if T.joined(a.s) else 0
+					if joined[i] == 0:
+						continue
+					if joined_at[j] != b.s:
+						joined_at[j] = b.s
+						joined[j] = 1 if T.joined(b.s) else 0
+					if joined[j] == 0:
+						continue
 				across_passes = true
+			var ga := T.geo(a.s, a.via)
+			var gb := T.geo(b.s, b.via)
 			var ap := T.pos(ga, a.d)
 			var bp := T.pos(gb, b.d)
 			var delta := Vector2(bp.x - ap.x, bp.z - ap.z)
@@ -1043,7 +1103,27 @@ func use_skill_boost(c: CarState) -> bool:
 
 func update_pickups(dt: float) -> void:
 	var T := track
-	for p in pickups:
+	var lap := T.L
+	var half := lap * 0.5
+	# Who can collect this tick, and where: none of it changes while pickups
+	# are taken (taking one changes slots only), so it is read once per car
+	# instead of once per car per pickup. Where a pass runs alongside the
+	# other, the car's world position is found the first time it is needed.
+	var n := cars.size()
+	var open := PackedByteArray()
+	var cs := PackedFloat64Array()
+	var cd := PackedFloat64Array()
+	open.resize(n)
+	cs.resize(n)
+	cd.resize(n)
+	var world: Array = []
+	world.resize(n)
+	for ci in n:
+		var c := cars[ci]
+		open[ci] = 0 if (c.wreck_t > 0.0 or c.finished) else 1
+		cs[ci] = c.s
+		cd[ci] = c.d
+	for p: Dictionary in pickups:
 		if not bool(p.get("active", true)):
 			continue
 		if not p.alive:
@@ -1054,18 +1134,31 @@ func update_pickups(dt: float) -> void:
 				p.alive = true
 				emit({"t": "pickup_back", "p": p})
 			continue
+		var ps: float = p.s
+		var pd: float = p.d
 		# On a joined road a pickup may lie on the other carriageway, where the
 		# cars of the other pass run at their own s: they meet it in the world.
 		var at := Vector3.INF
-		if absf(p.d) > hw and T.joined(p.s):
-			at = T.pos(p.s, p.d)
-		for c in cars:
-			if c.wreck_t > 0.0 or c.finished:
+		if absf(pd) > hw and T.joined(ps):
+			at = T.pos(ps, pd)
+		for ci in n:
+			if open[ci] == 0:
 				continue
-			var near := c.via == 0 and absf(T.wrap_s(c.s - p.s)) < 3.2 and absf(c.d - p.d) < 2.6
-			if not near and at != Vector3.INF and (T.joined(c.s) or c.via > 0):
-				var here := T.pos(T.geo(c.s, c.via), c.d)
-				near = Vector2(here.x - at.x, here.z - at.z).length() < 2.9 and absf(here.y - at.y) < 2.0
+			var c := cars[ci]
+			# |wrap_s(c.s - p.s)| < 3.2, inline: the same arithmetic as RaceTrack.wrap_s.
+			var gap := fmod(cs[ci] - ps, lap)
+			if gap > half:
+				gap -= lap
+			elif gap < -half:
+				gap += lap
+			var near := c.via == 0 and absf(gap) < 3.2 and absf(cd[ci] - pd) < 2.6
+			if not near and at != Vector3.INF:
+				if world[ci] == null:
+					# false: not alongside the other pass; else where it is.
+					world[ci] = T.pos(T.geo(c.s, c.via), c.d) if (T.joined(c.s) or c.via > 0) else false
+				if world[ci] is Vector3:
+					var here: Vector3 = world[ci]
+					near = Vector2(here.x - at.x, here.z - at.z).length() < 2.9 and absf(here.y - at.y) < 2.0
 			if near:
 				var slot := pickup_slot(c, str(p.type))
 				if slot < 0:

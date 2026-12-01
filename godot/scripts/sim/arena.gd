@@ -198,6 +198,7 @@ static func ground_normal(p: Vector2) -> Vector3:
 
 
 func step(dt: float) -> void:
+	var t0 := Time.get_ticks_usec() if Race.profile else 0
 	time += dt
 	if not over and started and time >= time_limit:
 		over = true
@@ -207,13 +208,21 @@ func step(dt: float) -> void:
 	for c in cars:
 		if not c.is_player or c.autopilot:
 			ai_drive(c, dt)
+	if Race.profile:
+		t0 = Race._lap("ai", t0)
 	for c in cars:
 		physics(c, dt)
+	if Race.profile:
+		t0 = Race._lap("physics", t0)
 	# Two passes settle a pile of cars without visible overlap.
 	collide(true)
 	collide(false)
+	if Race.profile:
+		t0 = Race._lap("collisions", t0)
 	for c in cars:
 		walls(c)
+	if Race.profile:
+		t0 = Race._lap("walls", t0)
 	for c in cars:
 		if c.ctrl.cycle:
 			c.ctrl.cycle = false
@@ -241,11 +250,19 @@ func step(dt: float) -> void:
 			c.ctrl.back = false
 			use_item(c, true)
 		c.ctrl.boost = false
+	if Race.profile:
+		t0 = Race._lap("items_input", t0)
 	update_pickups(dt)
+	if Race.profile:
+		t0 = Race._lap("pickups", t0)
 	update_projs(dt)
 	update_mines(dt)
 	update_domes(dt)
+	if Race.profile:
+		t0 = Race._lap("weapons", t0)
 	compute_order()
+	if Race.profile:
+		Race._lap("order", t0)
 
 
 func physics(c: ArenaCar, dt: float) -> void:
@@ -563,6 +580,11 @@ func bounce(c: ArenaCar, n: Vector2, depth: float) -> void:
 
 
 func update_pickups(dt: float) -> void:
+	# Where each car is: taking a pickup does not move it, so read once.
+	var spots := PackedVector2Array()
+	spots.resize(cars.size())
+	for ci in cars.size():
+		spots[ci] = cars[ci].at()
 	for p in pickups:
 		if not p.alive:
 			p.t -= dt
@@ -571,10 +593,12 @@ func update_pickups(dt: float) -> void:
 				p.type = _pick_type()
 				emit({"t": "pickup_back", "p": p})
 			continue
-		for c in cars:
+		var pad := Vector2(p.x, p.z)
+		for ci in cars.size():
+			var c := cars[ci]
 			if c.slots.size() >= 3 or c.wreck_t > 0.0:
 				continue
-			if c.at().distance_to(Vector2(p.x, p.z)) < 2.9:
+			if spots[ci].distance_to(pad) < 2.9:
 				p.alive = false
 				p.t = 2.0
 				c.slots.append({"type": p.type, "ammo": int(Data.PW[p.type].ammo) if Data.PW.has(p.type) else 1})
@@ -883,6 +907,9 @@ func ai_drive(c: ArenaCar, dt: float) -> void:
 	if c.wreck_t > 0.0:
 		return
 	var bot := c.bot
+	# The car does not move while it decides: its position, read once.
+	var me := c.at()
+	var ahead := c.forward()
 	bot.retarget_t = float(bot.retarget_t) - dt
 	var target := car_by_id(int(bot.target_id))
 	if target == null or target.wreck_t > 0.0 or float(bot.retarget_t) <= 0.0:
@@ -891,9 +918,9 @@ func ai_drive(c: ArenaCar, dt: float) -> void:
 		for o in cars:
 			if o == c or o.wreck_t > 0.0 or o.invuln_t > 0.5:
 				continue
-			var to := o.at() - c.at()
+			var to := o.at() - me
 			var distance := to.length()
-			var front := to.dot(c.forward()) / maxf(distance, 0.001)
+			var front := to.dot(ahead) / maxf(distance, 0.001)
 			# Close and in front is best; the leader and the player are juicier.
 			var cost := distance * (1.6 - front * 0.6) * (0.8 + rng.randf() * 0.5) * (0.85 if o == order[0] else 1.0) * (0.9 if o.is_player else 1.0)
 			if cost < best_cost:
@@ -920,7 +947,7 @@ func ai_drive(c: ArenaCar, dt: float) -> void:
 	# Aim where the target will be.
 	var goal := Vector2.ZERO
 	if target != null:
-		var distance := target.at().distance_to(c.at())
+		var distance := target.at().distance_to(me)
 		var lead := clampf(distance / maxf(10.0, absf(c.v) + 6.0), 0.0, 1.1)
 		goal = target.at() + Vector2(target.vx, target.vz) * lead
 	# Nothing much in hand and a pickup close by: take it on the way.
@@ -930,23 +957,23 @@ func ai_drive(c: ArenaCar, dt: float) -> void:
 		for p in pickups:
 			if not p.alive:
 				continue
-			var distance := c.at().distance_to(Vector2(p.x, p.z))
+			var distance := me.distance_to(Vector2(p.x, p.z))
 			if distance < pad_distance:
 				pad_distance = distance
 				pad = p
-		if pad != null and (target == null or pad_distance < target.at().distance_to(c.at()) * 0.8):
+		if pad != null and (target == null or pad_distance < target.at().distance_to(me) * 0.8):
 			goal = Vector2(pad.x, pad.z)
 	# Go round the island instead of into it.
-	var path := goal - c.at()
-	var along := clampf(-c.at().dot(path) / maxf(path.length_squared(), 1.0), 0.0, 1.0)
-	var closest := c.at() + path * along
+	var path := goal - me
+	var along := clampf(-me.dot(path) / maxf(path.length_squared(), 1.0), 0.0, 1.0)
+	var closest := me + path * along
 	if along > 0.02 and along < 0.98 and closest.length() < ISLAND + 5.0:
 		goal = closest * ((ISLAND + 10.0) / maxf(closest.length(), 0.5)) if closest.length() > 0.5 else closest + Vector2(-path.y, path.x) * 0.3
 	# About to meet the wall at speed: turn for the middle.
-	var soon := wall(c.at() + Vector2(c.vx, c.vz) * 0.9)
+	var soon := wall(me + Vector2(c.vx, c.vz) * 0.9)
 	if float(soon.d) < 5.0 and absf(c.v) > 10.0:
-		goal = c.at() - (soon.n as Vector2) * 30.0
-	var to_goal := goal - c.at()
+		goal = me - (soon.n as Vector2) * 30.0
+	var to_goal := goal - me
 	var want := atan2(-to_goal.x, to_goal.y)
 	var off := wrapf(want - c.h, -PI, PI)
 	# A higher heading is to the driver's right, so steer toward it directly.

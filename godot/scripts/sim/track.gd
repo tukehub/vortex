@@ -137,6 +137,7 @@ static func load_city(city_id: String, reverse := false) -> RaceTrack:
 
 
 func build(data: Dictionary, reverse := false) -> void:
+	_building = true
 	id = str(data.get("id", ""))
 	name = str(data.get("name", id))
 	half_w = float(data.get("hw", 10.0))
@@ -176,6 +177,10 @@ func build(data: Dictionary, reverse := false) -> void:
 	_island_build(data)
 	_crossing_build()
 	_sprint_build(data, reverse)
+	# The frames and crossings are final now; nothing located while they
+	# were being built may stand.
+	_building = false
+	_loc_s = NAN
 
 
 func _sprint_build(data: Dictionary, reverse: bool) -> void:
@@ -320,7 +325,28 @@ func wrap_s(d: float) -> float:
 	return d
 
 
+## The arc position the last locate() resolved, and the frame it was in:
+## pos(), tangent(), curv() ... at the same s (as the simulation asks several
+## times a tick) reuse it instead of resolving it again. The result is the
+## same bits either way.
+var _loc_s := NAN
+var _loc_l := NAN
+var _loc_ds := NAN
+var _loc_m := -1
+var _loc_crossings := -1
+## While build() runs the frames and crossings change under fixed sizes:
+## no reuse then.
+var _building := false
+
+
 func locate(s: float) -> void:
+	if s == _loc_s and not _building and L == _loc_l and ds == _loc_ds and M == _loc_m and crossings.size() == _loc_crossings:
+		return
+	_loc_s = s
+	_loc_l = L
+	_loc_ds = ds
+	_loc_m = M
+	_loc_crossings = crossings.size()
 	_virt = false
 	if s >= VIRT * 0.5:
 		var k := floori((s - VIRT + VIRT_SPAN * 0.5) / VIRT_SPAN)
@@ -343,6 +369,44 @@ func locate(s: float) -> void:
 	_i0 = fi % M
 	_i1 = (_i0 + 1) % M
 	_t = f - fi
+
+
+## Everything the simulation reads about one arc position, filled in one
+## locate() by sample(): the same values pos(), tangent(), normal(), curv()
+## and the edges return, bit for bit. Reuse one per caller.
+class Sample:
+	var point := Vector3.ZERO     # pos(s, d)
+	var tangent := Vector3.ZERO   # tangent(s): unit, 3D
+	var normal := Vector3.ZERO    # normal(s): the driver's right, flat
+	var curv := 0.0
+	var edge_l := 0.0
+	var edge_r := 0.0
+
+
+func sample(out: Sample, s: float, d: float) -> Sample:
+	locate(s)
+	var i0 := _i0
+	var i1 := _i1
+	var t := _t
+	if _virt:
+		var vnx := lerpf(VNX[i0], VNX[i1], t)
+		var vnz := lerpf(VNZ[i0], VNZ[i1], t)
+		out.point = Vector3(lerpf(VX[i0], VX[i1], t) + vnx * d, lerpf(VY[i0], VY[i1], t), lerpf(VZ[i0], VZ[i1], t) + vnz * d)
+		out.tangent = Vector3(lerpf(VTX[i0], VTX[i1], t), lerpf(VTY[i0], VTY[i1], t), lerpf(VTZ[i0], VTZ[i1], t)).normalized()
+		out.normal = Vector3(vnx, 0.0, vnz)
+		out.curv = lerpf(VK[i0], VK[i1], t)
+		out.edge_l = lerpf(VEL[i0], VEL[i1], t) if EDGE_L.size() == M else half_w
+		out.edge_r = lerpf(VER[i0], VER[i1], t) if EDGE_R.size() == M else half_w
+		return out
+	var nx := lerpf(NX[i0], NX[i1], t)
+	var nz := lerpf(NZ[i0], NZ[i1], t)
+	out.point = Vector3(lerpf(X[i0], X[i1], t) + nx * d, lerpf(Y[i0], Y[i1], t), lerpf(Z[i0], Z[i1], t) + nz * d)
+	out.tangent = Vector3(lerpf(TX[i0], TX[i1], t), lerpf(TY[i0], TY[i1], t), lerpf(TZ[i0], TZ[i1], t)).normalized()
+	out.normal = Vector3(nx, 0.0, nz)
+	out.curv = lerpf(K[i0], K[i1], t)
+	out.edge_l = lerpf(EDGE_L[i0], EDGE_L[i1], t) if EDGE_L.size() == M else half_w
+	out.edge_r = lerpf(EDGE_R[i0], EDGE_R[i1], t) if EDGE_R.size() == M else half_w
+	return out
 
 
 func pos(s: float, d: float) -> Vector3:
