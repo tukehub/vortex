@@ -359,6 +359,8 @@ def route_out_and_back(graph, city, proj, hw):
     near_centre, near_radius = rings[0]
     shared = _path_through(graph, [proj.to_xz(*ll) for ll in spec['shared']])
     shared = _resample_open(shared, SAMPLE)
+    if 'detour' in spec:
+        shared = _detour(shared, [proj.to_xz(*ll) for ll in spec['detour']])
     shared = np.vstack([[near_centre], shared[np.linalg.norm(shared - near_centre, axis=1) >= near_radius * 1.6]])
     for centre, radius in rings[1:]:
         shared = _through_centre(shared, centre, radius)
@@ -396,6 +398,37 @@ def route_out_and_back(graph, city, proj, hw):
         f'loop {np.sum(np.linalg.norm(np.diff(loop, axis=0), axis=1)):.0f} m, offset {offset} m, '
         f'merge turn radius {join["radius"]:.0f} m, clearance {join["clearance"]:.1f} m, cut {join["cut"]:.0f} m')
     return np.vstack([outbound, loop, back, arc])
+
+
+def _detour(line, points, lead=30.0):
+    """Leave the mapped road `line` at the sample nearest the first of
+    `points` and rejoin it at the sample nearest the last, by a Hermite
+    spline through `points` (where no street runs: Vlorë's road past the
+    Independence Museum). At the ends its tangent is the road's own, taken
+    over `lead` metres, so it leaves and rejoins along the road without a
+    kink; between, Catmull-Rom tangents."""
+    points = np.asarray(points, float)
+    i0 = int(np.argmin(np.linalg.norm(line - points[0], axis=1)))
+    i1 = int(np.argmin(np.linalg.norm(line - points[-1], axis=1)))
+    k = int(lead / SAMPLE)
+    if not k <= i0 < i1 < len(line) - k:
+        raise ValueError('detour must leave and rejoin the shared road in order, inside it')
+    ctrl = np.vstack([line[i0], points[1:-1], line[i1]])
+    tangents = np.zeros_like(ctrl)
+    for j in range(1, len(ctrl) - 1):
+        tangents[j] = (ctrl[j + 1] - ctrl[j - 1]) * 0.5
+    for j, (a, b) in ((0, (i0 - k, i0)), (len(ctrl) - 1, (i1, i1 + k))):
+        road = line[b] - line[a]
+        span = np.linalg.norm(ctrl[1] - ctrl[0]) if j == 0 else np.linalg.norm(ctrl[-1] - ctrl[-2])
+        tangents[j] = road / np.linalg.norm(road) * span
+    out = []
+    for j in range(len(ctrl) - 1):
+        p0, p1, m0, m1 = ctrl[j], ctrl[j + 1], tangents[j], tangents[j + 1]
+        steps = max(4, int(np.linalg.norm(p1 - p0) / (SAMPLE * 0.5)))
+        for u in np.linspace(0.0, 1.0, steps, endpoint=False):
+            u2, u3 = u * u, u * u * u
+            out.append((2 * u3 - 3 * u2 + 1) * p0 + (u3 - 2 * u2 + u) * m0 + (-2 * u3 + 3 * u2) * p1 + (u3 - u2) * m1)
+    return _resample_open(np.vstack([line[:i0], out, line[i1:]]), SAMPLE)
 
 
 def _return_via(back, via, proj, centre, radius, east):
@@ -1686,6 +1719,9 @@ def build(cid, route_only=False):
     pts = [[round(float(dense[i, 0]), 2), round(float(y[i]), 2), round(float(dense[i, 1]), 2)] for i in range(0, len(dense), step)]
     if cid == 'tirane':
         pts = place_tirana_finish(pts, city, proj)
+    elif 'start_line' in city:
+        pts, info = finish_line.place_line_at(pts, np.asarray(proj.to_xz(*city['start_line']['ll']), float))
+        log(f'  start/finish {info}')
     elif 'sprint' in city:
         fin = city['sprint'].get('finish_ll')
         pts, sprint = finish_line.place_sprint(pts, np.asarray(proj.to_xz(*city['sprint']['ll']), float),

@@ -3,7 +3,7 @@ extends RefCounted
 
 static func capture(c: CarState) -> Dictionary:
 	return {"progress": c.progress, "s": c.s, "d": c.d, "yaw": c.yaw,
-		"hop": c.hop, "wreck_t": c.wreck_t}
+		"hop": c.hop, "wreck_t": c.wreck_t, "via": c.via}
 
 
 static func sample(previous: Dictionary, c: CarState, alpha: float, length: float) -> Dictionary:
@@ -18,4 +18,6 @@ static func sample(previous: Dictionary, c: CarState, alpha: float, length: floa
 		"d": lerpf(float(previous.d), c.d, a),
 		"yaw": lerp_angle(float(previous.yaw), c.yaw, a),
 		"hop": lerpf(float(previous.hop), c.hop, a),
+		# The frames agree where a car switches sides round an island.
+		"via": c.via,
 	}

@@ -1,7 +1,7 @@
 extends Node3D
-## Vlorë: Kuzum Baba on its hill, passed out and back on the sprint from
-## Sheshi i Flamurit, which comes home through Muradie and finishes at the
-## top of its street, short of the square.
+## Vlorë: Kuzum Baba on its hill, passed out and back on the lap from the
+## line just before Sheshi i Flamurit, which comes home through Muradie to
+## the same line.
 
 var failures := 0
 ## OSM: the Kuzum Baba park (leisure=park, way 1222923148) in local metres.
@@ -19,57 +19,54 @@ func check(ok: bool, message: String) -> void:
 
 func _ready() -> void:
 	Quality.set_preset("medium")
-	var tj: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://assets/cities/vlore/track.json"))
+	var data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://assets/cities/vlore/props.json"))
+	var monument := Vector2.ZERO
+	for lm: Dictionary in data.landmarks:
+		if lm.id == "independence":
+			monument = Vector2(float(lm.x), float(lm.z))
 	for reverse in [false, true]:
 		var track := RaceTrack.load_city("vlore", reverse)
-		# A sprint from Sheshi i Flamurit: the grid and the run past the
-		# start on the boulevard's straight, the run in to the finish on the
-		# Muradie street's (the turn round the square lies past both lines
-		# and is not raced).
-		# The boulevard's line sits on its straight (radius 80 m and more);
-		# the Muradie street is 60 m long between two right-angle turns, so
-		# its line (the finish, or reversed the start and its grid) sits on
-		# the gentler middle it has (30 m and more).
-		var boulevard_span := Vector2(-32.0, 40.0) if not reverse else Vector2(track.finish_s - 40.0, track.finish_s + 10.0)
-		var muradie_span := Vector2(track.finish_s - 25.0, track.finish_s + 5.0) if not reverse else Vector2(-12.0, 25.0)
-		for spec: Array in [[boulevard_span, 80.0, "boulevard"], [muradie_span, 30.0, "Muradie"]]:
-			var span: Vector2 = spec[0]
-			var tightest := INF
-			var s := span.x
-			while s <= span.y:
-				var k := absf(track.curv(s))
-				tightest = minf(tightest, 1.0 / k if k > 1e-6 else INF)
-				s += 2.0
-			check(tightest >= float(spec[1]), "the %s line sits on its straight (tightest radius %.0f m, reverse=%s)" % [spec[2], tightest, reverse])
-		# The start on its carriageway at the square; reversed, where the
-		# forward run finishes.
-		var start: Array = tj.sprint.finish if reverse else tj.sprint.start
+		check(not track.sprint, "a lap: one line for the start and the finish")
+		# The line on the way home off the Muradie street, just before
+		# Sheshi i Flamurit. Forward, the monument stands ahead on the grid
+		# and as a car comes to the line; the lap opens with the turn round
+		# the square's island, past it.
 		var line := track.pos(0.0, 0.0)
-		check(Vector2(line.x - float(start[0]), line.z - float(start[1])).length() < 3.0, "the line is by Sheshi i Flamurit (reverse=%s)" % reverse)
-		var fin := track.pos(track.finish_s, 0.0)
-		var gap := line.distance_to(fin)
-		check(gap > 40.0 and gap < 120.0, "the finish is in Muradie, a street from the start (%.0f m)" % gap)
-		# Forward the finish is on the Muradie street; reversed, the start.
-		var street: Array = tj.stone_street
-		var lo := Vector2(float(street[0][0]), float(street[0][1]))
-		var hi := Vector2(float(street[1][0]), float(street[1][1]))
-		var muradie := line if reverse else fin
-		var on := Geometry2D.get_closest_point_to_segment(Vector2(muradie.x, muradie.z), lo, hi).distance_to(Vector2(muradie.x, muradie.z))
-		check(on < 4.0, "on the Muradie street (%.1f m off it, reverse=%s)" % [on, reverse])
-		# Both ways, the run passes Kuzum Baba's park twice, out and back.
+		var island := track.islands[1] if track.islands.size() > 1 else Vector3.ZERO
+		var to_island := Vector2(line.x - island.x, line.z - island.y).length()
+		check(to_island < 70.0, "the line is just before the square's island (%.0f m)" % to_island)
+		if not reverse:
+			# Over the grid, which stands up to 31 m behind the line.
+			for back: float in [0.0, 15.0, 31.0]:
+				var at := track.pos(-back, 0.0)
+				var t := track.tangent(-back)
+				var dir := Vector2(t.x, t.z).normalized()
+				var to := (monument - Vector2(at.x, at.z)).normalized()
+				var angle := rad_to_deg(acos(clampf(dir.dot(to), -1.0, 1.0)))
+				check(angle < 40.0, "the monument is ahead %.0f m before the line (%.0f deg off)" % [back, angle])
+		# Forward, the grid stands on the straight into the square.
+		var tightest := INF
+		var s := -32.0
+		while s <= 6.0:
+			var k := absf(track.curv(s))
+			tightest = minf(tightest, 1.0 / k if k > 1e-6 else INF)
+			s += 2.0
+		# Reversed, the back rows stand on the start of the turn round the
+		# island (the straight before the square is 40 m long).
+		check(tightest >= (12.0 if reverse else 20.0), "the grid's bend is gentle enough to start on (%.0f m, reverse=%s)" % [tightest, reverse])
+		# Both ways, the lap passes Kuzum Baba's park twice, out and back.
 		var passes := 0
 		var was_near := false
 		var probe := 0.0
-		while probe < track.finish_s:
+		while probe < track.L:
 			var p := track.pos(probe, 0.0)
 			var near := Vector2(p.x - PARK.x, p.z - PARK.y).length() < 200.0
 			if near and not was_near:
 				passes += 1
 			was_near = near
 			probe += 2.0
-		check(passes == 2, "the run passes Kuzum Baba out and back (%d)" % passes)
+		check(passes == 2, "the lap passes Kuzum Baba out and back (%d)" % passes)
 	# The landmarks on the hill.
-	var data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://assets/cities/vlore/props.json"))
 	var ids := {}
 	for lm: Dictionary in data.landmarks:
 		ids[lm.id] = lm

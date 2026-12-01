@@ -374,10 +374,10 @@ func _draw_minimap_dots() -> void:
 	for c in race.cars:
 		if c == player:
 			continue
-		var q := _mm(track.pos(c.s, c.d))
+		var q := _mm(track.pos(track.geo(c.s, c.via), c.d))
 		_mm_dots.draw_circle(q, 4.0, Color(0, 0, 0, 0.7))
 		_mm_dots.draw_circle(q, 3.0, c.color)
-	var pp := _mm(track.pos(player.s, player.d))
+	var pp := _mm(track.pos(track.geo(player.s, player.via), player.d))
 	_mm_dots.draw_circle(pp, 6.5, Color(0, 0, 0, 0.8))
 	_mm_dots.draw_circle(pp, 5.0, Color.WHITE)
 

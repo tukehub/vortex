@@ -4,6 +4,9 @@ extends Node3D
 ## No downloaded photographs or proprietary meshes.
 
 var _materials := {}
+## Landmarks built larger than life so they read from the road (Vlorë's
+## stadium and theatre); their keepouts in cities.py grow with them.
+const SCALE := {"flamurtari": 1.2, "petro_marko": 1.3}
 
 func _material(color: Color, metal := 0.0) -> StandardMaterial3D:
 	var key := str(color) + str(metal)
@@ -173,6 +176,7 @@ func load_anchors(anchors: Array, terrain: Terrain = null, track: RaceTrack = nu
 		add_child(root)
 		root.position = Vector3(anchor.x, anchor.y, anchor.z)
 		root.rotation.y = deg_to_rad(float(anchor.get("yaw", 0)))
+		root.scale = Vector3.ONE * float(SCALE.get(str(anchor.id), 1.0))
 		if str(anchor.id) == "air_albania":
 			var stadium := preload("res://scripts/world/air_albania_stadium.gd").new()
 			stadium.name = "AirAlbaniaStadium"
@@ -211,7 +215,7 @@ func load_anchors(anchors: Array, terrain: Terrain = null, track: RaceTrack = nu
 			heritage.name = "VloreHeritage"
 			root.add_child(heritage)
 			heritage.build(str(anchor.id), terrain)
-		elif str(anchor.id) in ["vlore_municipality", "petro_marko", "lungomare_gateway", "skela_corner", "skela_roundabout"]:
+		elif str(anchor.id) in ["vlore_municipality", "petro_marko", "lungomare_gateway", "skela_corner", "skela_roundabout", "flag_square_island"]:
 			var model := preload("res://scripts/world/vlore_civic.gd").new()
 			model.name = "VloreCivic"
 			root.add_child(model)

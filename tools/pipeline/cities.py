@@ -86,8 +86,9 @@ CITIES = {
             (40.4220, 40.4267, 0.62),  # approach to the coastal tunnel
         ),
         'building_radius': 3900, 'prop_radius': 3800,
-        # Each direction on its own two-lane carriageway (out_and_back).
-        'half_width': 4.5,
+        # Each direction on its own two-lane carriageway (out_and_back),
+        # 11 m wide.
+        'half_width': 5.5,
         'lanes': 2,
         'exclude_pedestrian': True,
         # The mapped coastal tunnel carries the outbound leg under the headland.
@@ -101,7 +102,7 @@ CITIES = {
         # roads home on the other carriageway, round the island at the square
         # into the outbound leg. Each roundabout ring is (centre, radius m).
         'out_and_back': {
-            'offset': 6.0,
+            'offset': 6.5,
             'roundabouts': [((40.470724, 19.491154), 18.0),            # Sheshi i Flamurit turn
                             ((40.454514, 19.486624), 26.0)],  # Sheshi Pavarsia (OSM ring)
             'shared': [
@@ -116,6 +117,14 @@ CITIES = {
                 (40.4321612, 19.4944346),  # Murat Tërbaçi on the waterfront
                 (40.4308271, 19.493864),   # Murat Tërbaçi, where the return merges
             ],
+            # Past the Independence Museum: no street runs there, so the road
+            # leaves Rruga Çamëria south of Sheshi Pavarsia, swings through
+            # the park east of the museum's front and comes back along the
+            # park's foot to Çamëria at the Lungomare (a spline through these
+            # points from the mapped road to the mapped road).
+            'detour': [(40.453664, 19.486399), (40.452886, 19.486055), (40.452271, 19.485771),
+                       (40.451729, 19.486032), (40.451457, 19.486742), (40.451349, 19.487808),
+                       (40.450969, 19.489182)],
             # Home through Muradie: off the boulevard past the Muradie Mosque,
             # up Rruga Ismet Cakerri through the quarter, the old cobbled
             # street north to Sheshi i Flamurit and along the square's south
@@ -164,7 +173,7 @@ CITIES = {
         ],
         # Both carriageways are one road; along Lungomare a rounded 10 cm
         # median runs down its middle (the seafront stretch below).
-        'median': {'from': (40.4530, 19.4865), 'to': (40.4462, 19.4943)},
+        'median': {'from': (40.450969, 19.489182), 'to': (40.4462, 19.4943)},
         # The boulevard from Sheshi i Flamurit past the Muradie Mosque to
         # Teatri Petro Marko as a city street: granite kerbs, paved
         # sidewalks, palms and benches (vlore_boulevard.py).
@@ -176,9 +185,10 @@ CITIES = {
         ],
         'landmarks': [
             # Independence Monument at its OSM node, "1912" and the group
-            # facing the circuit; the park's scattered trees keep clear.
+            # facing the circuit; the park's scattered trees keep clear, and
+            # no corner board stands between it and the grid (open_view).
             {'id': 'independence', 'll': (40.47067, 19.49066), 'yaw': -44.3,
-             'clear_half': (14, 14)},
+             'clear_half': (14, 14), 'open_view': 75.0},
             # The great flag stands beside it on the square (placed, not mapped).
             {'id': 'flagpole_big', 'll': (40.470543, 19.49083), 'yaw': -44.3,
              'clear_half': (8, 8)},
@@ -188,16 +198,24 @@ CITIES = {
              'clear_half': (15, 15)},
             # Centre spot of the mapped pitch; the main stand's facade faces
             # west across its plaza to the boulevard (OSM axis 96.8 deg).
+            # Built a third larger than life (landmarks.gd SCALE) to read
+            # from the road; its keepout grows with it.
             {'id': 'petro_marko', 'll': (40.46488, 19.49068), 'yaw': 72,
-             'offset_x': -9, 'clear_half': (29, 26)},
+             'offset_x': -9, 'clear_half': (36, 33)},
             {'id': 'skela_roundabout', 'll': (40.454502, 19.486624), 'yaw': 0, 'island': 20.5},
+            # The island at Sheshi i Flamurit the race turns round just past
+            # the line: the planted north tip of the block between the
+            # boulevard and the Muradie street, east of the monument.
+            {'id': 'flag_square_island', 'll': (40.470548, 19.491296), 'yaw': 0, 'island': 13.0,
+             'clear_half': (14, 14)},
             # The lion fountain on the island at the Konomi split, its mouth
             # toward the traffic coming down the shore road; the plane tree
             # (rrapi) behind it in the gore.
             {'id': 'rrapi_lion', 'll': (40.431001, 19.494064), 'yaw': -41.4, 'clear_half': (8, 8)},
             {'id': 'rrapi_tree', 'll': (40.430371, 19.493851), 'yaw': 0, 'clear_half': (9, 9)},
+            # Set back from the 11 m carriageways round Sheshi Pavarsia.
             {'id': 'skela_corner', 'll': (40.45471, 19.48712), 'yaw': 76,
-             'clear_half': (18, 27)},
+             'offset_x': 4.5, 'clear_half': (18, 27)},
             {'id': 'lungomare_gateway', 'll': (40.45228, 19.48812), 'yaw': 123,
              'clear_half': (29, 27)},
             # Paragliders circling high over Lungomare and the shore road;
@@ -207,11 +225,14 @@ CITIES = {
              'offset_x': 20, 'offset_y': 1.15, 'offset_z': 21, 'clear_half': (60, 77)},
             {'id': 'vlore_municipality', 'll': (40.47458, 19.49335), 'yaw': -32,
              'offset_z': 8, 'clear_half': (31, 27)},
-            {'id': 'flamurtari', 'll': (40.456086, 19.488786), 'yaw': -6.8, 'clear_half': (95, 85)},
-            # Move the Independence Museum through its park toward the road
-            # so the entrance and balcony read from the seafront approach.
-            {'id': 'independence_museum', 'll': (40.45218, 19.48528), 'yaw': -62.4,
-             'offset_x': 76.0, 'offset_z': -62.0, 'clear_half': (24, 24)},
+            # A fifth larger than the mapped stadium (landmarks.gd SCALE).
+            {'id': 'flamurtari', 'll': (40.456086, 19.488786), 'yaw': -6.8, 'clear_half': (112, 100)},
+            # The Independence Museum where it stands, in the park below
+            # Sheshi Pavarsia; the road swings through the park past its
+            # balcony ('detour' above), and busts of the signers of the
+            # Declaration of Independence stand in an arc before it.
+            {'id': 'independence_museum', 'll': (40.45218, 19.48528), 'yaw': -87.0,
+             'clear_half': (26, 26), 'open_view': 60.0},
             # Kuzum Baba hill (Kodra e Kuzum Babait, 88 m): the Bektashi
             # temple on the summit, its tower facade facing west down the hill
             # (OSM way 1222923149, 22 x 27.5 m, turned 7.8 deg), and the
@@ -228,16 +249,17 @@ CITIES = {
                                1222923149],
         # Lungomare: from Sheshi Pavarsia past the museum to the end of the
         # promenade. Sea on one side (palms), cafés and 10-15 storey blocks on the other.
-        'seafront': {'from': (40.4530, 19.4865), 'to': (40.4462, 19.4943),
+        'seafront': {'from': (40.450969, 19.489182), 'to': (40.4462, 19.4943),
                      'levels': (10, 15), 'frontage': 140},
-        # A sprint, out and back once with no turn at the line: start on the
-        # southbound carriageway by Sheshi i Flamurit, finish beside it on
-        # the northbound one, the line across the whole road (finish_line.py
-        # place_sprint). The turn at the square only closes the sim's loop.
-        'sprint': {'ll': (40.470091, 19.491178), 'finish_ll': (40.470317, 19.491900)},
+        # Start and finish on one line just before Sheshi i Flamurit, on the
+        # short straight where the way home comes off the Muradie street
+        # toward the square: the monument stands ahead, within 30 degrees,
+        # over the whole grid and the run-in to the finish; the race opens
+        # with the turn round the square's island and a finished car runs on
+        # round it, past the monument (finish_line.place_line_at).
+        'start_line': {'ll': (40.470644, 19.491528)},
         # The Muradie street on the way home: setts between low plaster
-        # houses (track.json stone_street; MuradieStreet). The sprint
-        # finishes at its top, before the square (finish_ll).
+        # houses (track.json stone_street; MuradieStreet), up to the line.
         'stone_street': ((40.469919, 19.491900), (40.470480, 19.491900)),
         # Where Dhimitër Konomi comes down to the shore road (Rrapi): the
         # carriageways part with an island between, so the run to the tunnel

@@ -24,9 +24,10 @@ func build(id: String, anchor: Dictionary = {}) -> void:
 			# on the mapped ring (Sheshi Pavarsia, radius ~26 m).
 			_roundabout(float(anchor.get("radius", 20.5)), true)
 		"flag_square_island":
-			# The turning island where the return leg comes round into the
-			# outbound leg at Sheshi i Flamurit (ring radius 18 m).
-			_roundabout(float(anchor.get("radius", 13.0)), false)
+			# The island the lap turns round just past the line at Sheshi i
+			# Flamurit: low planting only, so the monument shows over it from
+			# the grid and the run in to the finish.
+			_roundabout(float(anchor.get("radius", 13.0)), false, false)
 
 
 func _municipality() -> void:
@@ -141,7 +142,7 @@ func _apartment(st: SurfaceTool, at: Vector3, width: float, depth: float, floors
 	LandmarkKit.box(st, at + Vector3(0, h + 0.36, 0.0), Vector3(width + 0.37, 0.74, depth + 0.47), wall)
 
 
-func _roundabout(RADIUS := 7.3, flag := true) -> void:
+func _roundabout(RADIUS := 7.3, flag := true, grove_on := true) -> void:
 	var st := LandmarkKit.begin()
 	LandmarkKit.tube(st, Vector3.DOWN * 0.30, Vector3.UP * 0.31, RADIUS, RADIUS, IVORY.darkened(0.22), 48)
 	LandmarkKit.tube(st, Vector3.UP * 0.30, Vector3.UP * 0.49, RADIUS - 0.20, RADIUS - 0.51, Color("#697849"), 48)
@@ -154,6 +155,8 @@ func _roundabout(RADIUS := 7.3, flag := true) -> void:
 	if flag:
 		LandmarkKit.tube(st, Vector3.ZERO, Vector3.UP * 16.3, 0.095, 0.052, Color("#92989d"), 10)
 	add_child(LandmarkKit.mesh_node(st, LandmarkKit.material(), "SkelaPlantedIsland", 620.0))
+	if not grove_on:
+		return
 	var grove := Palms.new()
 	add_child(grove)
 	var entries := []

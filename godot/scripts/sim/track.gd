@@ -75,8 +75,9 @@ const SPRINT_GRID := 42.0
 ## Dhimitër Konomi coming down), they are two roads with an island between,
 ## not one, within radius of the point.
 var splits: Array[Vector3] = []
-## Centre to centre: two carriageways and at most a 4 m strip between them.
-const JOIN_MAX_APART := 13.0
+## Centre to centre: two carriageways (Vlorë's are 11 m wide, their centres
+## 13 m apart) and at most a 4 m strip between them.
+const JOIN_MAX_APART := 15.0
 const JOIN_TAPER := 80.0
 ## The median: rounded, 10 cm at its crown, 2 m across. Tyres feel the
 ## slopes; the crown is flat for 0.9 m.
@@ -84,6 +85,40 @@ const MEDIAN_H := 0.10
 const MEDIAN_HALF := 1.0
 const MEDIAN_TOP := 0.45
 const MEDIAN_EASE := 6.0
+## Both ways round a roundabout (Vlorë's Sheshi Pavarsia): where the two
+## passes of an out-and-back part round an island and meet again, a car on
+## the other pass's carriageway at the nose may carry on round the island on
+## that side, against its traffic, and rejoins its own pass beyond. One
+## crossing per pass and island:
+##   in, out     the last joined sample before the island and the first after
+##   j_in, j_out the other pass's samples alongside them
+##   first       the first sample the virtual frame covers (CROSS_PAD before in)
+##   base, count where its samples start in the V* arrays, and how many
+## A car keeps its own s and d (CarState.via: the crossing, 1-based); round
+## the island its world frame is the other pass's carriageway run backwards,
+## one virtual sample per own sample (geo() maps an s into it), placed so
+## that the frames agree where the passes are joined and d never jumps.
+var crossings: Array[Dictionary] = []
+var VX := PackedFloat32Array()
+var VY := PackedFloat32Array()
+var VZ := PackedFloat32Array()
+var VNX := PackedFloat32Array()
+var VNZ := PackedFloat32Array()
+var VTX := PackedFloat32Array()
+var VTY := PackedFloat32Array()
+var VTZ := PackedFloat32Array()
+var VHD := PackedFloat32Array()
+var VK := PackedFloat32Array()
+var VEL := PackedFloat32Array()
+var VER := PackedFloat32Array()
+## Virtual arc positions: VIRT + crossing * VIRT_SPAN + metres past `first`.
+const VIRT := 1.0e6
+const VIRT_SPAN := 1.0e5
+const CROSS_PAD := 4
+const CROSS_BLEND := 10
+## Samples of a pass that go round an island: within this of its kerb.
+const CROSS_RING := 16.0
+var _virt := false
 
 
 static func load_city(city_id: String, reverse := false) -> RaceTrack:
@@ -139,6 +174,7 @@ func build(data: Dictionary, reverse := false) -> void:
 		splits.append(Vector3(float(row[0]), float(row[1]), float(row[2])))
 	_join_build(data, reverse)
 	_island_build(data)
+	_crossing_build()
 	_sprint_build(data, reverse)
 
 
@@ -159,7 +195,7 @@ func _sprint_build(data: Dictionary, reverse: bool) -> void:
 
 ## True on the turn past a sprint's finish (never raced, not drawn).
 func hidden(s: float) -> bool:
-	if HIDE.size() != M:
+	if HIDE.size() != M or s >= VIRT * 0.5:
 		return false
 	return HIDE[posmod(roundi(mod_s(s) / ds), M)] == 1
 
@@ -285,6 +321,22 @@ func wrap_s(d: float) -> float:
 
 
 func locate(s: float) -> void:
+	_virt = false
+	if s >= VIRT * 0.5:
+		var k := floori((s - VIRT + VIRT_SPAN * 0.5) / VIRT_SPAN)
+		if k >= 0 and k < crossings.size():
+			var cr: Dictionary = crossings[k]
+			var rel := s - VIRT - k * VIRT_SPAN
+			var f := rel / ds
+			if f >= 0.0 and f < float(cr.count) - 1.0:
+				var fi := int(floor(f))
+				_virt = true
+				_i0 = int(cr.base) + fi
+				_i1 = _i0 + 1
+				_t = f - fi
+				return
+			# Looking past the island: back on the lap.
+			s = float(cr.first) * ds + rel
 	s = fposmod(s, L)
 	var f := s / ds
 	var fi := int(floor(f))
@@ -295,6 +347,10 @@ func locate(s: float) -> void:
 
 func pos(s: float, d: float) -> Vector3:
 	locate(s)
+	if _virt:
+		var vnx := lerpf(VNX[_i0], VNX[_i1], _t)
+		var vnz := lerpf(VNZ[_i0], VNZ[_i1], _t)
+		return Vector3(lerpf(VX[_i0], VX[_i1], _t) + vnx * d, lerpf(VY[_i0], VY[_i1], _t), lerpf(VZ[_i0], VZ[_i1], _t) + vnz * d)
 	var nx := lerpf(NX[_i0], NX[_i1], _t)
 	var nz := lerpf(NZ[_i0], NZ[_i1], _t)
 	return Vector3(lerpf(X[_i0], X[_i1], _t) + nx * d, lerpf(Y[_i0], Y[_i1], _t), lerpf(Z[_i0], Z[_i1], _t) + nz * d)
@@ -302,26 +358,36 @@ func pos(s: float, d: float) -> Vector3:
 
 func tangent(s: float) -> Vector3:
 	locate(s)
+	if _virt:
+		return Vector3(lerpf(VTX[_i0], VTX[_i1], _t), lerpf(VTY[_i0], VTY[_i1], _t), lerpf(VTZ[_i0], VTZ[_i1], _t)).normalized()
 	return Vector3(lerpf(TX[_i0], TX[_i1], _t), lerpf(TY[_i0], TY[_i1], _t), lerpf(TZ[_i0], TZ[_i1], _t)).normalized()
 
 
 func normal(s: float) -> Vector3:
 	locate(s)
+	if _virt:
+		return Vector3(lerpf(VNX[_i0], VNX[_i1], _t), 0.0, lerpf(VNZ[_i0], VNZ[_i1], _t))
 	return Vector3(lerpf(NX[_i0], NX[_i1], _t), 0.0, lerpf(NZ[_i0], NZ[_i1], _t))
 
 
 func curv(s: float) -> float:
 	locate(s)
+	if _virt:
+		return lerpf(VK[_i0], VK[_i1], _t)
 	return lerpf(K[_i0], K[_i1], _t)
 
 
 func heading(s: float) -> float:
 	locate(s)
+	if _virt:
+		return VHD[_i0] + wrap_ang(VHD[_i1] - VHD[_i0]) * _t
 	return HD[_i0] + wrap_ang(HD[_i1] - HD[_i0]) * _t
 
 
 func height(s: float) -> float:
 	locate(s)
+	if _virt:
+		return lerpf(VY[_i0], VY[_i1], _t)
 	return lerpf(Y[_i0], Y[_i1], _t)
 
 
@@ -533,8 +599,13 @@ func _island_build(data: Dictionary) -> void:
 				EDGE_R[i] = maxf(EDGE_R[i], reach)
 
 
+## Farthest a gore reaches across to another pass: beyond it the ground
+## between them is a city block (Vlorë's Muradie block at the square's
+## island), not tarmac.
+const GORE_MAX := 30.0
+
 ## How far the road reaches from sample i along `dir`: to the island kerb, or
-## half way to the next pass of the lap, whichever comes first.
+## half way to the next pass of the lap within GORE_MAX, whichever comes first.
 func _reach_toward(i: int, dir: Vector2, centre: Vector2, radius: float) -> float:
 	var p := Vector2(X[i], Z[i])
 	var t := half_w
@@ -549,7 +620,7 @@ func _reach_toward(i: int, dir: Vector2, centre: Vector2, radius: float) -> floa
 		if k >= 0:
 			var gap := absi(k - i)
 			if mini(gap, M - gap) * ds_h > 60.0 and Vector2(X[k], Z[k]).distance_to(q) < half_w:
-				return maxf(half_w, (t + half_w) * 0.5)
+				return maxf(half_w, (t + half_w) * 0.5) if t <= GORE_MAX else half_w
 		t += 1.0
 	return half_w
 
@@ -559,6 +630,8 @@ func join_offset(s: float) -> float:
 	if JOIN.size() != M:
 		return 0.0
 	locate(s)
+	if _virt:
+		return 0.0
 	return lerpf(JOIN[_i0], JOIN[_i1], _t)
 
 
@@ -566,6 +639,8 @@ func joined(s: float) -> bool:
 	if PAIR.size() != M:
 		return false
 	locate(s)
+	if _virt:
+		return false
 	return PAIR[_i0] >= 0 and PAIR[_i1] >= 0
 
 
@@ -574,6 +649,8 @@ func edge_left(s: float) -> float:
 	if EDGE_L.size() != M:
 		return half_w
 	locate(s)
+	if _virt:
+		return lerpf(VEL[_i0], VEL[_i1], _t)
 	return lerpf(EDGE_L[_i0], EDGE_L[_i1], _t)
 
 
@@ -581,6 +658,8 @@ func edge_right(s: float) -> float:
 	if EDGE_R.size() != M:
 		return half_w
 	locate(s)
+	if _virt:
+		return lerpf(VER[_i0], VER[_i1], _t)
 	return lerpf(EDGE_R[_i0], EDGE_R[_i1], _t)
 
 
@@ -590,6 +669,8 @@ func median_lift(s: float, d: float) -> float:
 	if MEDIAN.size() != M:
 		return 0.0
 	locate(s)
+	if _virt:
+		return 0.0
 	var w := lerpf(MEDIAN[_i0], MEDIAN[_i1], _t)
 	if w <= 0.0:
 		return 0.0
@@ -612,3 +693,237 @@ func stats() -> Dictionary:
 		max_k = maxf(max_k, absf(K[i]))
 		miny = minf(miny, Y[i]); maxy = maxf(maxy, Y[i])
 	return {"L": roundi(L), "M": M, "minR": roundi(1.0 / maxf(max_k, 1e-6)), "y": [miny, maxy]}
+
+
+## Where `s` is drawn for a car going round crossing `via` (1-based; 0: its
+## own pass): a virtual arc position inside the crossing, else `s` itself.
+func geo(s: float, via: int) -> float:
+	if via <= 0 or via > crossings.size():
+		return s
+	var cr: Dictionary = crossings[via - 1]
+	var rel := fposmod(s - float(cr.first) * ds, L)
+	if rel > (float(cr.count) - 1.0) * ds:
+		return s
+	return VIRT + (via - 1) * VIRT_SPAN + rel
+
+
+## True while `s` lies between crossing `k`'s noses, where its car goes round.
+func in_crossing(k: int, s: float) -> bool:
+	if k < 0 or k >= crossings.size():
+		return false
+	var cr: Dictionary = crossings[k]
+	var rel := fposmod(s - float(cr["in"]) * ds, L)
+	return rel > 0.0 and rel < fposmod((float(cr.out) - float(cr["in"])) * ds, L)
+
+
+## The crossing whose first nose a car passed going forward from s0 to s1
+## on the side of the other pass (d beyond the joined road's middle), or -1.
+func crossing_taken(s0: float, s1: float, d: float) -> int:
+	for k in crossings.size():
+		var cr: Dictionary = crossings[k]
+		var nose := float(cr["in"]) * ds
+		var a := fposmod(s0 - nose, L)
+		var b := fposmod(s1 - nose, L)
+		# Crossed when it was just behind the nose and is now just past it.
+		if a > L * 0.5 and b < L * 0.5 and b < 30.0:
+			var middle := float(cr.join)
+			if (d - middle) * signf(middle) > 0.0:
+				return k
+	return -1
+
+
+## The joined road's middle (signed, from the centreline) at the next
+## crossing's nose within `reach` metres ahead of `s`, or 0.
+func crossing_join_ahead(s: float, reach: float) -> float:
+	for cr: Dictionary in crossings:
+		if fposmod(float(cr["in"]) * ds - s, L) < reach:
+			return float(cr.join)
+	return 0.0
+
+
+## Metres to the next crossing's first nose ahead of `s` (INF when none).
+func to_crossing(s: float) -> float:
+	var best := INF
+	for cr: Dictionary in crossings:
+		best = minf(best, fposmod(float(cr["in"]) * ds - s, L))
+	return best
+
+
+## Finds the crossings and builds their frames (see `crossings`).
+func _crossing_build() -> void:
+	crossings.clear()
+	for arr in [VX, VY, VZ, VNX, VNZ, VTX, VTY, VTZ, VHD, VK, VEL, VER]:
+		arr.resize(0)
+	if islands.is_empty() or PAIR.size() != M:
+		return
+	for isle: Vector3 in islands:
+		var c := Vector2(isle.x, isle.y)
+		var ring := isle.z + half_w + CROSS_RING
+		var near := PackedByteArray()
+		near.resize(M)
+		for i in M:
+			near[i] = 1 if Vector2(X[i], Z[i]).distance_to(c) < ring else 0
+		var found: Array[Dictionary] = []
+		for i in M:
+			# The start of each run of samples round the ring.
+			if near[i] == 0 or near[posmod(i - 1, M)] == 1:
+				continue
+			# The noses: the last joined sample before the passes part and the
+			# first where they meet again.
+			var e_in := i
+			var steps := 0
+			if PAIR[e_in] < 0:
+				while PAIR[e_in] < 0 and steps < 200:
+					e_in = posmod(e_in - 1, M)
+					steps += 1
+			else:
+				while PAIR[(e_in + 1) % M] >= 0 and near[(e_in + 1) % M] == 1 and steps < 200:
+					e_in = (e_in + 1) % M
+					steps += 1
+			var e_out := (e_in + 1) % M
+			while PAIR[e_out] < 0 and steps < 400:
+				e_out = (e_out + 1) % M
+				steps += 1
+			if steps >= 400 or PAIR[e_in] < 0 or PAIR[e_out] < 0 or e_out == (e_in + 1) % M:
+				continue
+			var n := posmod(e_out - e_in, M)
+			var j_in := PAIR[e_in]
+			var j_out := PAIR[e_out]
+			# The other pass goes round the island the other way, from j_out to
+			# j_in, on samples of its own (a U-turn round an island has none).
+			var nb := posmod(j_in - j_out, M)
+			if n * ds > 400.0 or nb * ds > 400.0 or nb < 4:
+				continue
+			if posmod(j_out - e_in, M) <= n or posmod(e_in - j_out, M) <= nb:
+				continue
+			found.append({"in": e_in, "out": e_out, "j_in": j_in, "j_out": j_out, "n": n, "nb": nb})
+		crossings.append_array(found)
+	if crossings.is_empty():
+		return
+	_crossing_level()
+	for cr: Dictionary in crossings:
+		_crossing_frame(cr)
+	# No taper before a crossing's noses: the joined road runs full width up
+	# to the island, and the side a car is on there is the way it goes round.
+	for cr: Dictionary in crossings:
+		for sweep: Array in [[int(cr["in"]), -1], [int(cr.out), 1]]:
+			var at: int = sweep[0]
+			for k in int(JOIN_TAPER / ds_h) + 2:
+				var i := posmod(at + k * int(sweep[1]), M)
+				if PAIR[i] < 0:
+					continue
+				var far := half_w + 2.0 * absf(JOIN[i])
+				if JOIN[i] < 0.0:
+					EDGE_L[i] = maxf(EDGE_L[i], far)
+				else:
+					EDGE_R[i] = maxf(EDGE_R[i], far)
+
+
+## Up to a crossing's noses a car may be on either half of the road, so
+## both halves are level right up to them (not eased apart over the last
+## 50 m as before other splits); each pass then eases back to its own
+## height over its first CROSS_EASE metres round the island.
+const CROSS_EASE := 25.0
+
+func _crossing_level() -> void:
+	var span := int(60.0 / ds_h)
+	var ease := int(CROSS_EASE / ds_h)
+	var shift := {}
+	for cr: Dictionary in crossings:
+		for sweep: Array in [[int(cr["in"]), -1], [int(cr.out), 1]]:
+			var at: int = sweep[0]
+			var before := Y[at]
+			for k in span:
+				var i := posmod(at + k * int(sweep[1]), M)
+				if PAIR[i] < 0:
+					break
+				var mean := (Y[i] + Y[PAIR[i]]) * 0.5
+				Y[i] = mean
+				Y[PAIR[i]] = mean
+			shift[at] = [Y[at] - before, -int(sweep[1])]
+	for at: int in shift:
+		var lift: float = shift[at][0]
+		var dir: int = shift[at][1]
+		for k in range(1, ease + 1):
+			var i := posmod(at + k * dir, M)
+			if PAIR[i] >= 0:
+				break
+			Y[i] += lift * (1.0 - smoothstep(0.0, float(ease), float(k)))
+	_frames()
+
+
+func _crossing_frame(cr: Dictionary) -> void:
+	var e_in: int = cr["in"]
+	var n: int = cr.n
+	var j_in: float = float(cr.j_in)
+	var nb: float = float(cr.nb)
+	var j_in_join := JOIN[e_in]
+	var j_out_join := JOIN[int(cr.out)]
+	cr["join"] = (j_in_join + j_out_join) * 0.5
+	cr["first"] = posmod(e_in - CROSS_PAD, M)
+	cr["base"] = VX.size()
+	var count := n + 2 * CROSS_PAD + 1
+	cr["count"] = count
+	var base: int = cr.base
+	for arr in [VX, VY, VZ, VNX, VNZ, VTX, VTY, VTZ, VHD, VK, VEL, VER]:
+		arr.resize(base + count)
+	var blend := mini(CROSS_BLEND, n / 3)
+	for v in count:
+		var k := v - CROSS_PAD           # samples past the first nose
+		var own := posmod(e_in + k, M)
+		VX[base + v] = X[own]; VY[base + v] = Y[own]; VZ[base + v] = Z[own]
+		VEL[base + v] = EDGE_L[own]; VER[base + v] = EDGE_R[own]
+		if k < 0 or k > n:
+			# Beyond the noses the frames are the same.
+			continue
+		var u := float(k) / float(n)
+		# The other pass at the same fraction of its way round, backwards.
+		var jf := j_in - u * nb
+		var j0 := posmod(floori(jf), M)
+		var j1 := (j0 + 1) % M
+		var t := jf - floorf(jf)
+		var bc := Vector3(lerpf(X[j0], X[j1], t), lerpf(Y[j0], Y[j1], t), lerpf(Z[j0], Z[j1], t))
+		var bn := Vector2(lerpf(NX[j0], NX[j1], t), lerpf(NZ[j0], NZ[j1], t))
+		var join := lerpf(j_in_join, j_out_join, u)
+		# From the car's own frame at each nose to the other pass's over
+		# CROSS_BLEND samples, so the car never jumps where it commits.
+		var w := smoothstep(0.0, float(blend), float(k)) * smoothstep(0.0, float(blend), float(n - k))
+		VX[base + v] = lerpf(X[own], bc.x + 2.0 * join * bn.x, w)
+		VY[base + v] = lerpf(Y[own], bc.y, w)
+		VZ[base + v] = lerpf(Z[own], bc.z + 2.0 * join * bn.y, w)
+		# Its drivable span: the other carriageway's, seen from this frame
+		# (d = 2 join - its d). At the noses both are the whole joined road.
+		var el := lerpf(EDGE_L[j0], EDGE_L[j1], t)
+		var er := lerpf(EDGE_R[j0], EDGE_R[j1], t)
+		VEL[base + v] = er - 2.0 * join
+		VER[base + v] = 2.0 * join + el
+	# Frames of the virtual centreline, as _frames() does for the lap.
+	for v in count:
+		var a := base + maxi(v - 1, 0)
+		var b := base + mini(v + 1, count - 1)
+		var tx := VX[b] - VX[a]
+		var ty := VY[b] - VY[a]
+		var tz := VZ[b] - VZ[a]
+		var l := Vector3(tx, ty, tz).length()
+		if l < 1e-9:
+			l = 1.0
+		VTX[base + v] = tx / l; VTY[base + v] = ty / l; VTZ[base + v] = tz / l
+		var lh := sqrt(tx * tx + tz * tz)
+		if lh < 1e-9:
+			lh = 1.0
+		VNX[base + v] = -tz / lh; VNZ[base + v] = tx / lh
+		VHD[base + v] = atan2(-tx, tz)
+	var k0 := PackedFloat32Array()
+	k0.resize(count)
+	for v in count:
+		var a := maxi(v - 1, 0)
+		var b := mini(v + 1, count - 1)
+		k0[v] = wrap_ang(VHD[base + b] - VHD[base + a]) / (float(b - a) * ds)
+	for v in count:
+		var sum := 0.0
+		var w := 0
+		for o in range(-3, 4):
+			if v + o >= 0 and v + o < count:
+				sum += k0[v + o]
+				w += 1
+		VK[base + v] = sum / w

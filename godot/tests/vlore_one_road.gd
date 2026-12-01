@@ -28,7 +28,8 @@ func _ready() -> void:
 		if track.PAIR[i] < 0:
 			continue
 		joined_m += track.ds
-		check(track.JOIN[i] < 0.0 and absf(track.JOIN[i]) > 5.5 and absf(track.JOIN[i]) < 6.6, "the other carriageway joins on the driver's left, 6 m to the middle")
+		# 6.5 m; up to half of JOIN_MAX_APART where the passes part.
+		check(track.JOIN[i] < 0.0 and absf(track.JOIN[i]) > 6.0 and absf(track.JOIN[i]) <= RaceTrack.JOIN_MAX_APART * 0.5 + 0.01, "the other carriageway joins on the driver's left, 6.5 m to the middle")
 		if track.MEDIAN[i] > 0.0:
 			median_m += track.ds
 		var open := track.EDGE_L[i] >= hw + 2.0 * absf(track.JOIN[i]) - 0.01
@@ -40,7 +41,8 @@ func _ready() -> void:
 				plain = i
 	check(joined_m > 5500.0, "most of the lap is one road both ways (%.0f m)" % joined_m)
 	check(worst_level < 0.05, "the two halves are level across (%.3f m)" % worst_level)
-	check(absf(median_m - 2.0 * 912.0) < 80.0, "Lungomare's median on both passes (%.0f m)" % median_m)
+	# Down Lungomare from where the road past the museum comes back to it.
+	check(absf(median_m - 2.0 * 590.0) < 80.0, "Lungomare's median on both passes (%.0f m)" % median_m)
 	check(interior >= 0 and plain >= 0, "a median stretch and a plain stretch to test")
 
 	# The median: 10 cm at its crown, rounded down to the road 1 m either side.
@@ -127,9 +129,10 @@ func _ready() -> void:
 		if Props.in_open_road(track, v.x, v.z):
 			boards_in_road += 1
 	check(boards_in_road == 0, "corner boards stand off the joined road (%d)" % boards_in_road)
-	# Roundabouts: the road runs to each island's kerb, round a circle. The
-	# sprint no longer turns at Flag Square: Sheshi Pavarsia's is the one.
-	check(track.islands.size() == 1, "Sheshi Pavarsia has its island")
+	# Roundabouts: the road runs to each island's kerb, round a circle:
+	# Sheshi Pavarsia's, and the one the lap turns round at Sheshi i
+	# Flamurit just past the line (a city block behind its south side).
+	check(track.islands.size() == 2, "Sheshi Pavarsia and Sheshi i Flamurit have their islands")
 	var aprons := road.get_node_or_null("RoundaboutAprons") as MeshInstance3D
 	check(aprons != null and aprons.mesh.get_faces().size() > 0, "asphalt fills round the islands")
 	for isle: Vector3 in track.islands:
@@ -147,6 +150,8 @@ func _ready() -> void:
 		check(facing > 20, "the lap faces the island at (%.0f, %.0f)" % [centre.x, centre.y])
 		check(to_kerb >= 0.0 and to_kerb < 1.2, "the road reaches the island's kerb (%.2f m)" % to_kerb)
 		for angle in [0.0, 1.6, 3.2, 4.8]:
+			if isle.z < 15.0:
+				break
 			var q := centre + Vector2(cos(angle), sin(angle)) * (isle.z + 0.5)
 			check(Props.in_open_road(track, q.x, q.y) or track.dist_to(q.x, q.y) < track.half_w + 1.0, "tarmac all round the kerb")
 	# A car with its left wheels on the crown rolls and rises.

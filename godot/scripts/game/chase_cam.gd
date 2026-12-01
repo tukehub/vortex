@@ -97,7 +97,7 @@ func follow(c: CarState, dt: float, pose: Dictionary = {}) -> void:
 	if intro:
 		_intro_cam(c, dt)
 		return
-	var s := float(pose.get("s", c.s))
+	var s := track.geo(float(pose.get("s", c.s)), int(pose.get("via", c.via)))
 	var d := float(pose.get("d", c.d))
 	var hop := float(pose.get("hop", c.hop))
 	var yaw := float(pose.get("yaw", c.yaw))
@@ -176,7 +176,7 @@ func _follow_first_person(c: CarState, s: float, d: float, yaw: float, hop: floa
 
 func follow_finish(c: CarState, dt: float, pose: Dictionary = {}) -> void:
 	# Fly continuously from the existing view over the side to the front.
-	var s := float(pose.get("s", c.s))
+	var s := track.geo(float(pose.get("s", c.s)), int(pose.get("via", c.via)))
 	var d := float(pose.get("d", c.d))
 	var p := track.pos(s, d)
 	p.y += float(pose.get("hop", c.hop))

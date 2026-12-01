@@ -7,59 +7,104 @@
 ## The circuit
 
 Vlorë is raced out and back on the seafront road, like the real
-boulevard: **two one-way carriageways of two lanes, 9 m each, side by side as
-one 21 m road** (centrelines 6 m either side of the mapped road; see
-[One road](#one-road) below). It is a **sprint**: one 9.3 km run that starts
-at Sheshi i Flamurit and finishes on the Muradie street beside it, with no turn
-there (see [The sprint](#the-sprint)):
+boulevard: **two one-way carriageways of two lanes, 11 m each, side by side as
+one 24 m road** (centrelines 6.5 m either side of the mapped road; see
+[One road](#one-road) below). It is a **lap** of 9.7 km with one line for
+the start and the finish, just before Sheshi i Flamurit (see
+[The line](#the-line)):
 
-1. **Out** (right-hand carriageway, the sea side): from the start line by
-   Sheshi i Flamurit, south past the Muradie Mosque, Kuzum Baba, Petro Marko
-   and Flamurtari stadium, **round the west side of the Sheshi Pavarsia
-   island**, past the Independence Museum and down Lungomare and Rruga Murat
-   Tërbaçi.
+1. **Out** (right-hand carriageway, the sea side): from the line round the
+   island at Sheshi i Flamurit, past the Independence Monument, south past
+   the Muradie Mosque, Kuzum Baba, Teatri Petro Marko and Flamurtari
+   stadium, **round Sheshi Pavarsia** (either side: see
+   [Both ways round Sheshi Pavarsia](#both-ways-round-sheshi-pavarsia)),
+   through the park **past the Independence Museum** and down Lungomare
+   and Rruga Murat Tërbaçi.
 2. **Far loop** (one way): on past the waterfront sports courts and their
    rock-armoured shore, through the Uji i Ftohtë tunnel, the turnaround, and
    back north up **Dhimitër Konomi**.
 3. **Merge**: Dhimitër Konomi joins the shore road's return carriageway on a
    40 m-radius bend (no hairpin; the outbound carriageway is ≥ 13 m away all
-   through it). At **Rrapi**, where the two part, an island with a lion
-   fountain keeps them apart (see [Rrapi](#rrapi-the-konomi-split)).
-4. **Back** (the land-side carriageway): north the same way, **round the
-   east side of Sheshi Pavarsia**, past the stadium and Kuzum Baba.
+   through it). At **Rrapi**, where the two part, an island with the lion
+   spring keeps them apart (see [Rrapi](#rrapi-the-konomi-split)).
+4. **Back** (the land-side carriageway): north the same way, past the
+   museum, round Sheshi Pavarsia, past the stadium and Kuzum Baba.
 5. **Home through Muradie**: at the Muradie Mosque the run leaves the
    boulevard, climbs Rruga Ismet Cakerri through the quarter and runs north
-   up the old cobbled Muradie street between its stone houses to the
-   **finish line on the Muradie street**, 70 m east of the start. Past the
-   line it runs along the square's south side to the island, where the
-   (never raced) turn into the outbound leg begins.
+   up the old cobbled Muradie street between its stone houses, then turns
+   toward the square onto the short straight where the line is.
 
 `cities.py` `'return_via'` names the way home: `route_out_and_back` leaves
 the return carriageway at its `from` point and follows its `path` (OSM
 nodes of the Muradie streets) instead of the boulevard.
 
-## The sprint
+## The line
 
-`cities.py` `'sprint'` names the line, and `finish_line.place_sprint`
-rotates the lap to start on the southbound carriageway there. It records
-`track.json` `"sprint": {"start", "finish"}`: `'finish_ll'` puts the
-finish on the Muradie street (`place_sprint(..., finish_xz)`), on the straight
-setts between the stone houses.
+`cities.py` `'start_line'` puts the line on the 40 m straight between the
+top of the Muradie street and the turn round the square's island
+(`finish_line.place_line_at` rotates the lap to start there). Over the whole
+grid and the run in to the finish the Independence Monument stands within
+30° of straight ahead, 70–100 m away, with the great flag beside it; 17 m
+past the line the lap turns round the island (`flag_square_island`, 13 m,
+the planted north tip of the block between the boulevard and the Muradie
+street) and passes the monument 36–45 m off. A finished car runs on round
+the square.
 
-The sim's road is still a loop, closed by the turn at the square past the
-line. In the race:
+A gantry stands over the line (`StartGantry`): red posts at the road's
+edges, a chequered beam across it with NISJA · MBËRRITJA on both faces, and
+a flag on each post. Races are one lap by default (`Data.CITIES` `laps`);
+more can be chosen.
 
-- **Distance.** `RaceTrack.finish_s` is where the race ends. `Race.distance`
-  replaces `laps * L`, and laps is 1 whatever the settings.
-- **The hidden turn.** `RaceTrack.HIDE` marks the turn's samples, from 42 m
-  past the finish, round the square, to 42 m behind the start (the grid). Neither the road,
-  kerbs, barriers, shoulder, chevron boards nor crossings are drawn there.
-- **After the finish.** Finished cars pull up.
-- **The square.** The turn's ground, and the island it went round, are paved
-  as part of Sheshi i Flamurit, in the square's granite (`VloreBoulevard`
-  `FlagSquarePlaza`).
+The sprint machinery (`track.json` `"sprint"`, `RaceTrack.HIDE`,
+`finish_line.place_sprint`) is kept for a city that needs it; Vlorë no
+longer does.
 
-Reversed, the run starts where it used to finish.
+## Both ways round Sheshi Pavarsia
+
+The two passes part round the island and meet again beyond it, so a car
+on the other carriageway at the nose may carry on round the island on that
+side, against its traffic (`RaceTrack.crossings`, one per pass; the U-turn
+round the square's island has none).
+
+- **Where it commits**: at the last joined sample before the island. A car
+  beyond the joined road's middle there goes round the other side
+  (`CarState.via`, the crossing, 1-based); it is back on its own pass at
+  the first joined sample after. Up to each nose the road is the full
+  joined width (no taper) and both halves are level (`_crossing_level`;
+  each pass eases back to its own height over its first 25 m round).
+- **Its frame**: the car keeps its own `s` and `d`. Round the island its
+  world frame is the other pass's carriageway run backwards, one virtual
+  sample per own sample (`RaceTrack.geo(s, via)`, the `V*` arrays), blended
+  in from its own frame over the first and last 20 m so it never jumps; its
+  walls are that carriageway's, from the outer kerb to the island.
+- **Who uses it**: anyone who steers for it. Bots keep to their own side of
+  the nose (`Race.ai_drive`). Cars meeting round the island collide in
+  world space, as on the joined road.
+
+`tests/vlore_roundabout`: both passes, both directions, each side; no jump,
+no wall, off the island, back on its own pass, head-on contact.
+
+## The Independence Museum
+
+No street runs past the museum, so the road leaves Rruga Çamëria south of
+Sheshi Pavarsia and swings through the park east of it
+(`cities.py` `out_and_back` `'detour'`: a Catmull-Rom spline from the mapped
+road to the mapped road, `build_city._detour`), back along the park's foot
+to Çamëria at the Lungomare. The museum stands where it is mapped, its
+balcony facing the road 37 m off.
+
+Before it, in an arc 13 m from the door, stand twelve busts of the signers
+of the Declaration of Independence on stone pedestals, facing the road
+(`IndependenceHouse.signer_spots`). They are Mad_Lobster_Workshop's
+"1800s Male Busts Type A" (CC BY 4.0), generic busts, not likenesses: three
+poses in bronze patina at 1.6 times their size, one MultiMesh per pose
+(`tools/build_signer_busts.py`).
+
+## The stadium and the theatre
+
+Flamurtari stadium is built a fifth larger than its mapped footprint and
+Teatri Petro Marko a third larger (`Landmarks.SCALE`), their keepouts grown
+with them, so both read from the boulevard.
 
 ## Water
 
@@ -94,8 +139,14 @@ they are 36 m apart. RoadMesh leaves out the race kerbs on its side
 
 - **The fountain: Luani**, the city's own lion. The supplied lion
   sculpture stands gilded on a worn slab on a rock, in a low round basin of
-  mossy concrete. A thin stream runs from its mouth into the water
-  (`shaders/fountain_water.gdshader`), and two plane trees stand behind it.
+  mossy concrete, all half as large again as life (`RrapiFountain.SPRING`)
+  and turned toward the island's widest side. Its jet arcs from the mouth
+  to the front rim (`shaders/fountain_water.gdshader`), where a man bent
+  over the rim fills a bottle in it, a woman waits with hers and another
+  drinks: Renderpeople's rigged scans "Eric Rigged 001", "Carla Rigged 001"
+  and "Claudia Rigged 002" (CC BY 4.0, `tools/build_spring_people.py`),
+  posed by turning their bones (`RrapiFountain._pose`). Two plane trees
+  stand behind it.
   `tools/build_luani.py` brings the model in:
   - **Mesh:** the ZBrush mesh as is, 21 000 triangles.
   - **Textures:** its normal and roughness maps at 1024 px, and a gold
@@ -124,7 +175,7 @@ they are 36 m apart. RoadMesh leaves out the race kerbs on its side
   + 0.5 m: the passes never share tarmac.
 - Roundabout islands (`'island': radius` on a landmark) are baked into
   `props.json` capped to the road as built (kerb 0.8 m off the road edge):
-  Sheshi Pavarsia 18.1 m, Flag Square 7.3 m.
+  Sheshi Pavarsia 17.2 m, Sheshi i Flamurit 13 m.
 - `track.json` carries `lanes: 2` and `one_way: true`; the road shader then
   draws one dashed lane line and no yellow centre line (`RoadMesh.set_layout`).
 - The finish (`finish_line.py`) and the seafront dressing (`seafront.py`) use
@@ -153,10 +204,10 @@ On Lungomare a rounded median runs down the middle instead of the line.
 
 - **Where** (`RaceTrack._join_build`, any track with `one_way`): a sample
   whose nearest sample of another pass (more than 60 m along the lap) is
-  within 13 m and heads the opposite way within 25°. That is 6.1 km of the
+  within 15 m and heads the opposite way within 25°. That is 6.1 km of the
   9.5 km lap, in five runs; they end where the passes split round Sheshi
   Pavarsia, at the turning island and at the Dhimitër Konomi merge.
-  `JOIN` is the signed offset to the road's middle (6.0 m, on the driver's
+  `JOIN` is the signed offset to the road's middle (6.5 m, on the driver's
   left; on the right in reverse), `PAIR` the alongside sample.
 - **Level across**: the pipeline sampled each carriageway's elevation on
   its own, up to 0.75 m apart across the same street. Joined samples meet
@@ -164,7 +215,7 @@ On Lungomare a rounded median runs down the middle instead of the line.
   1 cm and a car on the far side sits on the tarmac.
 - **Edges**: `EDGE_L` / `EDGE_R` are what the walls in `Race.physics` use.
   Joined, the reach on that side is the far edge of the other carriageway
-  (16.5 m); it closes back to the carriageway's own edge over the 80 m
+  (18.5 m); it closes back to the carriageway's own edge over the 80 m
   before each split, so a car on the far side is eased back before the
   island nose. Bots keep to their own lanes.
 - **Oncoming cars**: cars on opposite passes that meet on the shared road
@@ -183,7 +234,7 @@ On Lungomare a rounded median runs down the middle instead of the line.
 
 `track.json` `"median"`: entry and exit of the seafront stretch on the
 outbound pass (`cities.py` `'median'`, written by `build_city.median_ends`);
-the game flags the matching samples of the return pass too (912 m each way).
+the game flags the matching samples of the return pass too (590 m each way, from where the road past the museum rejoins it).
 
 - **Profile** (`RaceTrack.median_lift`): 2 m across, a 0.9 m flat crown
   10 cm up, smoothstep shoulders down to the road; it eases in and out over
@@ -301,10 +352,12 @@ python3 tools/pipeline/rock_scans/bake.py
 
 ## Tests
 
-- `tests/city_worlds` (Vlorë): one-way two-lane layout, 9 m carriageways,
+- `tests/city_worlds` (Vlorë): one-way two-lane layout, 11 m carriageways,
   landmarks passed out and back in order, courts once on the far loop,
-  tunnel → turnaround order, Muradie → Flag Square turn → Muradie → line,
+  tunnel → turnaround order, a lap with no hidden part and one line, the
+  gantry, the signers' busts clear of the road, the people at the spring,
   carriageways never overlapping, islands clear of the road.
+- `tests/vlore_roundabout`: Sheshi Pavarsia both ways round.
 - `tests/vlore_one_road`: the joined road and the Lungomare median.
 - `tests/vlore_kuzum_baba`: the line on the first (outbound) pass.
 - `tests/sea_rocks`: stones along the waterline, off the road, near the

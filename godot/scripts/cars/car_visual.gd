@@ -863,7 +863,8 @@ static func spin_offset(spin_t: float, spin_dir: int) -> float:
 ## Place and animate from the sim state. Call once per rendered frame.
 func apply_state(c: CarState, track: RaceTrack, dt: float, pose: Dictionary = {}) -> void:
 	_apply_damage(c)
-	var s := float(pose.get("s", c.s))
+	# Round an island on the other carriageway, its frame (RaceTrack.geo).
+	var s := track.geo(float(pose.get("s", c.s)), int(pose.get("via", c.via)))
 	var p := track.pos(s, float(pose.get("d", c.d)))
 	var t := track.tangent(s)
 	var yaw_g := atan2(-t.x, -t.z) - float(pose.get("yaw", c.yaw))

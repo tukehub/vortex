@@ -164,7 +164,8 @@ func _sign() -> void:
 	label.shaded = false
 	label.double_sided = false
 	label.alpha_cut = Label3D.ALPHA_CUT_OPAQUE_PREPASS
-	label.position = Vector3(FRONT - 0.2, 12.75, 2.2)
+	# Clear of the glazed centre's cap, seen from the road at driver height.
+	label.position = Vector3(FRONT - 0.2, 13.5, 2.2)
 	label.rotation.y = -PI * 0.5
 	label.visibility_range_end = 900.0
 	facade_root.add_child(label)
@@ -172,7 +173,7 @@ func _sign() -> void:
 	var st := LandmarkKit.begin()
 	var x := FRONT - 0.25
 	var cz := -9.6
-	var cy := 12.75
+	var cy := 13.5
 	var outline := func(scale: float) -> PackedVector2Array:
 		var pts := PackedVector2Array()
 		for k in 13:

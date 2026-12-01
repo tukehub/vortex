@@ -174,7 +174,7 @@ func _toggle_mirror() -> void:
 func update_pose(c: CarState, pose: Dictionary, _dt: float) -> void:
 	if not enabled:
 		return
-	var s := float(pose.get("s", c.s))
+	var s := race_camera.track.geo(float(pose.get("s", c.s)), int(pose.get("via", c.via)))
 	var d := float(pose.get("d", c.d))
 	var yaw := float(pose.get("yaw", c.yaw))
 	var p := race_camera.track.pos(s, d)

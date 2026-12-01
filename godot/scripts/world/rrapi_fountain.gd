@@ -9,8 +9,10 @@ extends Node3D
 ##             fountain
 ##   fountain  Luani, the city's own: the supplied lion sculpture, gilded,
 ##             standing on a worn slab on a rock in a low round basin of
-##             mossy concrete, a thin stream from its mouth into the water
-##             (shaders/fountain_water.gdshader), two plane trees behind
+##             mossy concrete, half as large again as life (SPRING) to read
+##             from the road; its jet arcs from the mouth to the basin's
+##             front rim (shaders/fountain_water.gdshader), where people fill
+##             their bottles (PEOPLE), and two plane trees stand behind
 ## The great plane tree itself is the "rrapi_tree" anchor (plane_tree()).
 ## Local frame: the lion looks toward -Z, up the shore road at the traffic
 ## coming down from Lungomare.
@@ -28,6 +30,16 @@ const KERB_H := 0.16
 const RING_R := 6.2
 const REACH := 1400.0
 const TREE := "res://assets/foliage/tree_small_02_mobile.glb"
+## The basin, rock, lion and jet, larger than life.
+const SPRING := 1.5
+## Renderpeople's rigged scans (CC BY 4.0; tools/build_spring_people.py),
+## posed here: one bent over the rim filling a bottle in the jet, one
+## waiting with hers, one drinking. Models face +Z, in centimetres.
+const PEOPLE := "res://assets/models/people/%s.glb"
+const PEOPLE_REACH := 320.0
+
+var people := 0
+var bottle_top := Vector3.ZERO
 
 var island_area := 0.0
 var island_points := 0
@@ -40,11 +52,35 @@ var built_lion := false
 func build(track: RaceTrack, xf: Transform3D) -> void:
 	name = "RrapiFountain"
 	var top := 0.0
+	var facing := 0.0
 	if track != null:
 		var ring := island_ring(track, Vector2(xf.origin.x, xf.origin.z))
 		if ring.size() >= 3:
 			top = _island(track, ring, xf)
-	_fountain(top)
+		facing = _roomiest(track, xf)
+	_fountain(top, facing)
+
+
+## The bearing (local yaw) to turn the lion, its jet and its people from -Z
+## toward the island's widest side, so nobody stands at the kerb; as near to
+## facing the traffic (-Z) as the room allows.
+func _roomiest(track: RaceTrack, xf: Transform3D) -> float:
+	var best := 0.0
+	var best_room := -INF
+	for k in 24:
+		var yaw := wrapf(k * TAU / 24.0, -PI, PI)
+		var room := INF
+		for r: float in [3.8, 5.2]:
+			for spread: float in [-0.5, 0.0, 0.5]:
+				var local := Basis(Vector3.UP, yaw + spread) * Vector3(0, 0, -r)
+				var w := xf * local
+				room = minf(room, track.dist_to(w.x, w.z) - track.half_w)
+		# Keep facing the traffic unless that side is cramped.
+		var score := minf(room, 3.0) - absf(yaw) * 0.15
+		if score > best_room:
+			best_room = score
+			best = yaw
+	return best
 
 
 ## The island's outline (world xz): the inner kerb line of each pass where
@@ -144,7 +180,7 @@ func _island(track: RaceTrack, ring: PackedVector2Array, xf: Transform3D) -> flo
 		wsum += w
 		y += float(h.call(i)) * w
 	y /= wsum
-	ArchKit.disc(paving, Vector3.ZERO, RING_R, y + 0.012, Color.WHITE, 48, BASIN_R + RIM - 0.05)
+	ArchKit.disc(paving, Vector3.ZERO, RING_R, y + 0.012, Color.WHITE, 48, (BASIN_R + RIM) * SPRING - 0.05)
 	var granite := ArchKit.material(preload("res://assets/textures/square_granite_diff.jpg"),
 		preload("res://assets/textures/square_granite_nor.jpg"), preload("res://assets/textures/square_granite_arm.jpg"), 1.2, Color(0.92, 0.92, 0.94), 0.6)
 	add_child(_node(kerb, granite, "IslandKerb"))
@@ -165,23 +201,34 @@ func _node(st: SurfaceTool, mat: Material, node_name: String) -> MeshInstance3D:
 	return n
 
 
-## The basin, the rock and slab, the lion and the water, at local height y0.
-func _fountain(y0: float) -> void:
+## The basin, the rock and slab, the lion and the water, at local height
+## y0, SPRING times life size and turned `facing` (yaw) on the island; the
+## people at the rim in front of it, the plane trees behind.
+func _fountain(y0: float, facing := 0.0) -> void:
+	var spot := Node3D.new()
+	spot.name = "Spring"
+	spot.position = Vector3(0, y0, 0)
+	spot.rotation.y = facing
+	add_child(spot)
+	var big := Node3D.new()
+	big.name = "Luani"
+	big.scale = Vector3.ONE * SPRING
+	spot.add_child(big)
 	var c := Vector3.ZERO
 	# A low round basin of rough concrete, mossy where the water splashes.
 	var basin := ArchKit.begin()
-	ArchKit.ring_wall(basin, c, BASIN_R + RIM, y0 - 0.8, y0 + BASIN_H, Color(0.86, 0.86, 0.8), 48)
-	ArchKit.disc(basin, c, BASIN_R + RIM, y0 + BASIN_H, Color(0.95, 0.95, 0.92), 48, BASIN_R)
-	ArchKit.ring_wall(basin, c, BASIN_R, y0 + 0.1, y0 + BASIN_H, Color(0.62, 0.68, 0.58), 48, 0.0, TAU, true)
+	ArchKit.ring_wall(basin, c, BASIN_R + RIM, -0.8, BASIN_H, Color(0.86, 0.86, 0.8), 48)
+	ArchKit.disc(basin, c, BASIN_R + RIM, BASIN_H, Color(0.95, 0.95, 0.92), 48, BASIN_R)
+	ArchKit.ring_wall(basin, c, BASIN_R, 0.1, BASIN_H, Color(0.62, 0.68, 0.58), 48, 0.0, TAU, true)
 	var concrete := ArchKit.material(preload("res://assets/textures/concrete_diff.jpg"),
 		preload("res://assets/textures/concrete_nor.jpg"), null,
 		1.6, Color(0.92, 0.9, 0.84), 0.9)
-	add_child(ArchKit.node(basin, concrete, "FountainBasin", REACH))
+	big.add_child(ArchKit.node(basin, concrete, "FountainBasin", REACH))
 	# A rough rock in the water, a worn slab on it for the lion to stand on.
 	var rock := LandmarkKit.begin()
-	var rock_c := Vector3(0, y0 + 0.36, LION_Z + 0.05)
+	var rock_c := Vector3(0, 0.36, LION_Z + 0.05)
 	_lumpy(rock, rock_c, Vector3(0.6, 0.42, 1.15), Color(0.9, 0.88, 0.82), 7)
-	var slab_top := y0 + 0.86
+	var slab_top := 0.86
 	LandmarkKit.box(rock, Vector3(0, slab_top - 0.07, LION_Z), Vector3(0.7, 0.14, 1.6), Color(0.97, 0.95, 0.9))
 	var rock_mat := LandmarkKit.material(0.92)
 	rock_mat.albedo_texture = preload("res://assets/textures/concrete_diff.jpg")
@@ -189,12 +236,12 @@ func _fountain(y0: float) -> void:
 	rock_mat.normal_texture = preload("res://assets/textures/concrete_nor.jpg")
 	rock_mat.uv1_triplanar = true
 	rock_mat.uv1_scale = Vector3.ONE * 0.8
-	add_child(LandmarkKit.mesh_node(rock, rock_mat, "FountainRock", REACH))
+	big.add_child(LandmarkKit.mesh_node(rock, rock_mat, "FountainRock", REACH))
 	# Luani, standing on the slab, its mouth over the water.
 	var lion := Node3D.new()
 	lion.name = "Lion"
 	lion.position = Vector3(0, slab_top, LION_Z)
-	add_child(lion)
+	big.add_child(lion)
 	if ResourceLoader.exists(LION) and FileAccess.file_exists(LION_META):
 		var meta: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(LION_META))
 		var k := float(meta.scale)
@@ -212,15 +259,198 @@ func _fountain(y0: float) -> void:
 		built_lion = true
 	else:
 		mouth = lion.position + Vector3(0, 0.75, -0.8)
-	var water_y := y0 + BASIN_H - 0.1
-	_water(water_y)
-	_stream(mouth, Vector3(mouth.x, water_y, mouth.z - 0.6))
+	var water_y := BASIN_H - 0.1
+	# The people at the rim, in front; the jet arcs to the bottle being filled.
+	var fill := _people(spot, mouth * SPRING)
+	var end := fill / SPRING if fill != Vector3.INF else Vector3(mouth.x, water_y, mouth.z - 0.6)
+	bottle_top = fill
+	_water(big, water_y, Vector2(end.x, end.z))
+	_stream(big, mouth, end, 0.22 if fill != Vector3.INF else 0.12)
 	# The plane trees the fountain stands under.
-	for at: Vector3 in [Vector3(-2.9, y0, 1.9), Vector3(2.6, y0, 2.6)]:
+	for at: Vector3 in [Vector3(-2.9, 0, 1.9), Vector3(2.6, 0, 2.6)]:
 		var tree := plane_tree()
-		tree.position = at
+		tree.position = at * SPRING
 		tree.rotation.y = at.x
-		add_child(tree)
+		spot.add_child(tree)
+
+
+## Three people round the front of the rim (local -Z of `spot`): returns the
+## top of the bottle held in the jet (spot's frame), or INF without models.
+func _people(spot: Node3D, lion_mouth: Vector3) -> Vector3:
+	var rim := (BASIN_R + RIM) * SPRING
+	var fill := Vector3.INF
+	# Filling: bent over the rim, the bottle reached out under the jet.
+	var filler := _person(spot, "eric", Vector3(lion_mouth.x + 0.35, 0, -rim - 0.42), 0.0, "fill")
+	if filler != null:
+		var hand := _palm(filler, "r")
+		fill = hand + Vector3(0, 0.17, 0)
+		_bottle(spot, hand, Vector3.UP, "BottleFilling")
+	# Waiting her turn, a bottle in her hand.
+	var waiting := _person(spot, "carla", Vector3(1.55, 0, -rim - 0.95), deg_to_rad(-25.0), "wait")
+	if waiting != null:
+		_bottle(spot, _palm(waiting, "r"), Vector3.UP, "BottleWaiting")
+	# Drinking from a filled one, turned away from the basin.
+	var drinking := _person(spot, "claudia", Vector3(-1.85, 0, -rim - 1.3), deg_to_rad(155.0), "drink")
+	if drinking != null:
+		var at := _palm(drinking, "r")
+		var head := _bone_at(drinking, "head_07")
+		_bottle(spot, at, (head - at).normalized().lerp(Vector3.UP, 0.2).normalized(), "BottleDrinking")
+	return fill
+
+
+## One of the people, posed, on the ground at `at` (spot's frame) facing
+## `yaw` (0: +Z, toward the lion). Null when the model is missing.
+func _person(spot: Node3D, who: String, at: Vector3, yaw: float, pose: String) -> Node3D:
+	var path := PEOPLE % who
+	if not ResourceLoader.exists(path):
+		return null
+	var root := (load(path) as PackedScene).instantiate() as Node3D
+	root.name = "Person_" + who
+	root.scale = Vector3.ONE * 0.01
+	root.position = at
+	root.rotation.y = yaw
+	spot.add_child(root)
+	var skel := root.find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D
+	for mi in root.find_children("*", "MeshInstance3D", true, false):
+		(mi as MeshInstance3D).visibility_range_end = PEOPLE_REACH
+	_pose(skel, pose)
+	people += 1
+	return root
+
+
+## Bends the A-posed rig (the model's frame, centimetres: +Z forward, +Y
+## up, -X its right): the spine and legs by turning each bone so its child
+## lies along a direction, the arms by reaching each palm for a point.
+static func _pose(skel: Skeleton3D, pose: String) -> void:
+	var chain := []
+	var reach := []
+	var head := func() -> Vector3: return skel.get_bone_global_pose(skel.find_bone("head_07")).origin
+	match pose:
+		"fill":
+			# Bent at the hips over the rim; the bottle held out under the
+			# jet, the other hand on the knee.
+			chain = [["spine_01_03", "spine_02_04", Vector3(0, 0.88, 0.47)],
+				["spine_02_04", "spine_03_05", Vector3(0, 0.78, 0.62)],
+				["spine_03_05", "neck_06", Vector3(0, 0.72, 0.69)],
+				["neck_06", "head_07", Vector3(0, 0.8, 0.6)],
+				["upperleg_r_081", "lowerleg_r_082", Vector3(-0.04, -0.97, 0.22)],
+				["upperleg_l_074", "lowerleg_l_075", Vector3(0.04, -0.97, 0.22)],
+				["lowerleg_r_082", "foot_r_083", Vector3(-0.02, -0.99, -0.12)],
+				["lowerleg_l_075", "foot_l_076", Vector3(0.02, -0.99, -0.12)]]
+			reach = [["r", func() -> Vector3: return Vector3(-14, 96, 72), Vector3(-1, -0.6, 0)],
+				["l", func() -> Vector3: return Vector3(16, 66, 30), Vector3(1, 0.2, -0.2)]]
+		"wait":
+			chain = [["neck_06", "head_07", Vector3(-0.25, 0.95, 0.15)]]
+			reach = [["r", func() -> Vector3: return Vector3(-21, 92, 16), Vector3(-1, 0, -0.4)],
+				["l", func() -> Vector3: return Vector3(24, 82, 4), Vector3(1, 0, -0.3)]]
+		"drink":
+			# Head back, the bottle at her lips.
+			chain = [["neck_06", "head_07", Vector3(0, 0.97, -0.24)]]
+			reach = [["r", func() -> Vector3: return head.call() + Vector3(-5, -4, 17), Vector3(-1, -1, 0)],
+				["l", func() -> Vector3: return Vector3(24, 82, 4), Vector3(1, 0, -0.3)]]
+	for link: Array in chain:
+		_aim(skel, str(link[0]), str(link[1]), link[2])
+	for arm: Array in reach:
+		skel.force_update_all_bone_transforms()
+		_reach(skel, str(arm[0]), (arm[1] as Callable).call(), arm[2])
+
+
+## Two-bone reach: the upper arm and forearm of `side` turned so the palm
+## comes to `target` (skeleton space), the elbow out toward `pole`.
+static func _reach(skel: Skeleton3D, side: String, target: Vector3, pole: Vector3) -> void:
+	var r := side == "r"
+	var upper := "upperarm_r_049" if r else "upperarm_l_024"
+	var lower := "lowerarm_r_050" if r else "lowerarm_l_025"
+	var hand := "hand_r_051" if r else "hand_l_026"
+	var knuckle := "middle_01_r_060" if r else "middle_01_l_035"
+	var s := skel.get_bone_global_pose(skel.find_bone(upper)).origin
+	var e := skel.get_bone_global_pose(skel.find_bone(lower)).origin
+	var h := skel.get_bone_global_pose(skel.find_bone(hand)).origin
+	var k := skel.get_bone_global_pose(skel.find_bone(knuckle)).origin
+	# The palm sits 55 % of the way from the wrist to the knuckles: reach
+	# with the wrist for the target less that.
+	var palm := (k - h) * 0.55
+	var a := e.distance_to(s)
+	var b := h.distance_to(e)
+	var to := target - palm - s
+	var d := clampf(to.length(), absf(a - b) + 0.5, a + b - 0.5)
+	var dir := to.normalized()
+	var x := (a * a - b * b + d * d) / (2.0 * d)
+	var up := sqrt(maxf(a * a - x * x, 0.0))
+	var bend := (pole - dir * pole.dot(dir)).normalized()
+	var elbow := s + dir * x + bend * up
+	_aim(skel, upper, lower, elbow - s)
+	_aim(skel, lower, hand, s + dir * d - elbow)
+
+
+static func _aim(skel: Skeleton3D, bone: String, child: String, dir: Vector3) -> void:
+	var b := skel.find_bone(bone)
+	var c := skel.find_bone(child)
+	if b < 0 or c < 0:
+		return
+	skel.force_update_all_bone_transforms()
+	var g := skel.get_bone_global_pose(b)
+	var now := (skel.get_bone_global_pose(c).origin - g.origin).normalized()
+	var turn := Quaternion(now, dir.normalized())
+	var want := Basis(turn) * g.basis
+	var parent := skel.get_bone_parent(b)
+	var pb := skel.get_bone_global_pose(parent).basis if parent >= 0 else Basis.IDENTITY
+	skel.set_bone_pose_rotation(b, (pb.orthonormalized().inverse() * want.orthonormalized()).get_rotation_quaternion())
+	skel.force_update_all_bone_transforms()
+
+
+## A bone's position in the spring's frame (the person is its child).
+static func _bone_at(person: Node3D, bone: String) -> Vector3:
+	var skel := person.find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D
+	var xf := skel.get_bone_global_pose(skel.find_bone(bone))
+	var n: Node = skel
+	while n != person.get_parent():
+		xf = (n as Node3D).transform * xf
+		n = n.get_parent()
+	return xf.origin
+
+
+## Where a hand grips: the palm, between the wrist and the knuckles.
+static func _palm(person: Node3D, side: String) -> Vector3:
+	var wrist := _bone_at(person, "hand_%s_%s" % [side, "051" if side == "r" else "026"])
+	var knuckle := _bone_at(person, "middle_01_%s_%s" % [side, "060" if side == "r" else "035"])
+	return wrist.lerp(knuckle, 0.55)
+
+
+## A 1.5 l bottle of clear plastic and a blue cap, gripped at `at`.
+func _bottle(spot: Node3D, at: Vector3, up: Vector3, node_name: String) -> void:
+	var body := CylinderMesh.new()
+	body.top_radius = 0.038
+	body.bottom_radius = 0.045
+	body.height = 0.27
+	body.radial_segments = 10
+	var plastic := StandardMaterial3D.new()
+	plastic.albedo_color = Color(0.78, 0.9, 0.96, 0.55)
+	plastic.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	plastic.roughness = 0.12
+	plastic.metallic_specular = 0.8
+	body.material = plastic
+	var cap := CylinderMesh.new()
+	cap.top_radius = 0.015
+	cap.bottom_radius = 0.015
+	cap.height = 0.03
+	cap.radial_segments = 8
+	var blue := StandardMaterial3D.new()
+	blue.albedo_color = Color(0.1, 0.32, 0.8)
+	cap.material = blue
+	var node := MeshInstance3D.new()
+	node.name = node_name
+	node.mesh = body
+	# Cylinders run along their Y: turn Y onto `up`.
+	var basis := Basis(Quaternion(Vector3.UP, up.normalized()))
+	node.transform = Transform3D(basis, at + up.normalized() * 0.02)
+	node.visibility_range_end = PEOPLE_REACH
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	spot.add_child(node)
+	var lid := MeshInstance3D.new()
+	lid.mesh = cap
+	lid.position = Vector3(0, 0.15, 0)
+	node.add_child(lid)
 
 
 ## The statue's gilding: the baked gold over the sculpt's own normal and
@@ -259,21 +489,21 @@ static func _lumpy(st: SurfaceTool, c: Vector3, r: Vector3, col: Color, shag: in
 				st.add_vertex(v)
 
 
-func _water(y: float) -> void:
+func _water(parent: Node3D, y: float, fall: Vector2) -> void:
 	var disc := ArchKit.begin()
 	ArchKit.disc(disc, Vector3.ZERO, BASIN_R, y, Color.WHITE, 48)
 	var mat := ShaderMaterial.new()
 	mat.shader = preload("res://shaders/fountain_water.gdshader")
 	mat.set_shader_parameter("pool", true)
-	mat.set_shader_parameter("fall", Vector2(mouth.x, mouth.z - 0.6))
+	mat.set_shader_parameter("fall", fall)
 	var n := ArchKit.node(disc, mat, "BasinWater", 500.0)
 	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(n)
+	parent.add_child(n)
 
 
 ## The jet: a thin tube along the arc from the mouth to the water, its
 ## surface running toward the basin.
-func _stream(from: Vector3, to: Vector3) -> void:
+func _stream(parent: Node3D, from: Vector3, to: Vector3, arc := 0.12) -> void:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var rows := 16
@@ -283,7 +513,7 @@ func _stream(from: Vector3, to: Vector3) -> void:
 		var t := float(i) / rows
 		var p := from.lerp(to, t)
 		# Out of the mouth and falling: a little rise, then the drop.
-		p.y += 0.12 * 4.0 * t * (1.0 - t)
+		p.y += arc * 4.0 * t * (1.0 - t)
 		p.z += -0.15 * sin(t * PI) * (1.0 - t)
 		pts.append(p)
 	for i in rows:
@@ -316,7 +546,7 @@ func _stream(from: Vector3, to: Vector3) -> void:
 	n.material_override = mat
 	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	n.visibility_range_end = 400.0
-	add_child(n)
+	parent.add_child(n)
 
 
 ## Rrapi itself: a great plane tree, the city's CC0 broadleaf (Tree Small 02)

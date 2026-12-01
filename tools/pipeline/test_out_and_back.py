@@ -83,3 +83,30 @@ class FirstPassTest(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class DetourTest(unittest.TestCase):
+    """Vlorë's road past the Independence Museum: off the mapped road and back
+    on it by a smooth spline through the given points."""
+
+    def setUp(self):
+        self.line = np.column_stack([np.zeros(301), np.arange(301) * 2.0])   # 600 m north-south
+        self.points = [(0.0, 150.0), (-60.0, 250.0), (-70.0, 330.0), (0.0, 450.0)]
+
+    def test_leaves_and_rejoins_the_road(self):
+        from build_city import _detour, SAMPLE
+        out = _detour(self.line, self.points)
+        self.assertTrue(np.allclose(out[0], self.line[0]) and np.allclose(out[-1], self.line[-1], atol=SAMPLE))
+        steps = np.linalg.norm(np.diff(out, axis=0), axis=1)
+        self.assertLess(steps.max(), SAMPLE * 1.01)
+        for p in self.points[1:-1]:
+            self.assertLess(np.linalg.norm(out - p, axis=1).min(), 1.0)
+        # Tangent continuity where it leaves and rejoins: no kink over 25 deg.
+        t = np.diff(out, axis=0)
+        ang = np.degrees(np.abs(np.diff(np.unwrap(np.arctan2(t[:, 1], t[:, 0])))))
+        self.assertLess(ang.max(), 25.0)
+
+    def test_refuses_points_off_the_ends(self):
+        from build_city import _detour
+        with self.assertRaises(ValueError):
+            _detour(self.line, [(0.0, 2.0), (-30.0, 100.0), (0.0, 200.0)])

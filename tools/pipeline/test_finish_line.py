@@ -59,3 +59,17 @@ class FinishLineTest(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class LineAtTest(unittest.TestCase):
+    """Vlorë: the line where asked, on the one pass that comes near it."""
+
+    def test_rotates_to_the_nearest_sample(self):
+        from finish_line import place_line_at
+        pts = stadium()
+        target = np.array([pts[40][0] + 1.0, pts[40][2] - 2.0])
+        rotated, info = place_line_at(pts, target)
+        self.assertEqual(info['index'], 40)
+        self.assertEqual(rotated[0], pts[40])
+        self.assertEqual(len(rotated), len(pts))
+        self.assertLess(info['distance'], 3.0)

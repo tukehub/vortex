@@ -697,8 +697,8 @@ func powerup_used(c: CarState, kind: String, back: bool) -> void:
 	var material: StandardMaterial3D = slot.mat
 	root.transform = Transform3D.IDENTITY
 	node.transform = Transform3D.IDENTITY
-	root.position = _wpos(c.s, c.d, 0.35)
-	var tan := track.tangent(c.s)
+	root.position = _wpos(track.geo(c.s, c.via), c.d, 0.35)
+	var tan := track.tangent(track.geo(c.s, c.via))
 	if tan.length_squared() > 0.001:
 		root.look_at(root.position + tan, Vector3.UP)
 	material.albedo_color = Color(color.r * 2.0, color.g * 2.0, color.b * 2.0, 0.8)
@@ -894,10 +894,11 @@ func _skid_marks(c: CarState, visual: CarVisual, previous_points: Dictionary, dt
 	if c == null or c.wreck_t > 0.0 or c.hop > 0.15 or absf(c.v) <= 10.0 or not (c.drift > 0.25 or c.braking):
 		previous_points.clear()
 		return
-	var road := track.pos(c.s, c.d)
-	var tangent := track.tangent(c.s)
+	var gs := track.geo(c.s, c.via)
+	var road := track.pos(gs, c.d)
+	var tangent := track.tangent(gs)
 	var flat := Vector3(tangent.x, 0.0, tangent.z).normalized()
-	var normal := track.normal(c.s)
+	var normal := track.normal(gs)
 	for side in [-1, 1]:
 		var wheel_name := "wheel_rl" if side < 0 else "wheel_rr"
 		var pos: Vector3

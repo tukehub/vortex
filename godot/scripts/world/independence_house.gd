@@ -5,7 +5,10 @@ extends Node3D
 ## white cornice, floor band and corner pilasters, dark wooden louvred
 ## shutters, a wooden balcony on two white columns over the door, and
 ## Albanian flags hung from the openings. It stands on a light gravel square
-## with palms, the old well and a bust on a stone pedestal.
+## with palms and the old well; before its balcony, in an arc facing the
+## road, the busts of the signers of the Declaration of Independence on
+## stone pedestals (SIGNERS: generic 1800s busts in bronze, not likenesses;
+## tools/build_signer_busts.py).
 ## Local frame: the balcony front faces -Z.
 
 const W := 15.0          # facade width
@@ -18,6 +21,15 @@ const TRIM := Color(0.95, 0.94, 0.90)
 const WOOD := Color(0.30, 0.18, 0.10)
 const ROOF := Color(0.80, 0.42, 0.28)
 const BAYS := [-5.4, -2.7, 0.0, 2.7, 5.4]
+## Mad_Lobster_Workshop's "1800s Male Busts Type A" (CC BY 4.0), three poses.
+const SIGNERS := "res://assets/landmarks/signers/signer_busts.glb"
+const BUST_SCALE := 1.6          # 0.8 m busts, heroic size, read from the road
+const PEDESTAL := Vector3(0.62, 1.75, 0.62)
+const ARC_R := 13.0              # metres from the door
+## The busts' bearings either side of the walk to the door (degrees off -Z).
+const ARC := [-66.0, -54.0, -42.0, -30.0, -18.0, -8.5, 8.5, 18.0, 30.0, 42.0, 54.0, 66.0]
+
+var busts := 0
 
 
 func _ready() -> void:
@@ -175,12 +187,18 @@ func _grounds() -> void:
 	for side in [-1.0, 1.0]:
 		LandmarkKit.tube(st, well + Vector3(side * 0.8, 0.8, 0), well + Vector3(side * 0.6, 2.3, 0), 0.05, 0.05, Color(0.2, 0.2, 0.2), 6)
 	LandmarkKit.tube(st, well + Vector3(-0.6, 2.3, 0), well + Vector3(0.6, 2.3, 0), 0.05, 0.05, Color(0.2, 0.2, 0.2), 6)
-	# A bust on a pale stone pedestal, front left.
-	var bust := Vector3(-7.5, 0, -hd_front() - 6.0)
-	LandmarkKit.box(st, bust + Vector3(0, 0.85, 0), Vector3(0.9, 1.7, 0.9), Color(0.85, 0.83, 0.78))
-	LandmarkKit.sphere(st, bust + Vector3(0, 2.05, 0), Vector3(0.42, 0.38, 0.3), Color(0.2, 0.19, 0.17))
-	LandmarkKit.sphere(st, bust + Vector3(0, 2.6, 0), Vector3(0.2, 0.25, 0.22), Color(0.2, 0.19, 0.17))
+	# The signers' pedestals: pale stone, a moulded cap and foot, a dark
+	# bronze name plate on the road side.
+	var stone := Color(0.86, 0.84, 0.79)
+	for spot: Transform3D in signer_spots():
+		var b := spot.basis
+		var o := spot.origin
+		LandmarkKit.box(st, o + Vector3(0, PEDESTAL.y * 0.5 - 0.3, 0), PEDESTAL + Vector3(0, 0.6, 0), stone, b)
+		LandmarkKit.box(st, o + Vector3(0, 0.12, 0), Vector3(PEDESTAL.x + 0.2, 0.24, PEDESTAL.z + 0.2), stone.darkened(0.08), b)
+		LandmarkKit.box(st, o + Vector3(0, PEDESTAL.y - 0.06, 0), Vector3(PEDESTAL.x + 0.14, 0.12, PEDESTAL.z + 0.14), stone.lightened(0.05), b)
+		LandmarkKit.box(st, o + b * Vector3(0, PEDESTAL.y * 0.62, -PEDESTAL.z * 0.5 - 0.01), Vector3(0.4, 0.22, 0.02), Color(0.24, 0.18, 0.1), b)
 	add_child(LandmarkKit.mesh_node(st, LandmarkKit.material(0.9), "HouseGrounds", 1400.0))
+	_signers()
 	# Palms round the square, from the promenade palm meshes.
 	var grove := Palms.new()
 	add_child(grove)
@@ -190,3 +208,50 @@ func _grounds() -> void:
 
 func hd_front() -> float:
 	return D * 0.5
+
+
+## Where each signer stands (local): on the arc before the door, facing out
+## from it toward the road.
+static func signer_spots() -> Array[Transform3D]:
+	var out: Array[Transform3D] = []
+	var door := Vector3(0, 0, -D * 0.5)
+	for deg: float in ARC:
+		var a := deg_to_rad(deg)
+		var at := door + Vector3(sin(a), 0, -cos(a)) * ARC_R
+		out.append(Transform3D(Basis(Vector3.UP, -a), at))
+	return out
+
+
+## The busts on their pedestals, one MultiMesh per pose (three draw calls).
+func _signers() -> void:
+	if not ResourceLoader.exists(SIGNERS):
+		return
+	var scene := (load(SIGNERS) as PackedScene).instantiate()
+	var poses: Array[MeshInstance3D] = []
+	for name in ["Bust_1", "Bust_2", "Bust_3"]:
+		var mi := scene.find_child(name, true, false) as MeshInstance3D
+		if mi != null:
+			poses.append(mi)
+	if poses.is_empty():
+		scene.free()
+		return
+	var spots := signer_spots()
+	for k in poses.size():
+		var mine: Array[Transform3D] = []
+		for i in spots.size():
+			if i % poses.size() == k:
+				mine.append(spots[i])
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = poses[k].mesh
+		mm.instance_count = mine.size()
+		for i in mine.size():
+			var t: Transform3D = mine[i]
+			mm.set_instance_transform(i, Transform3D(t.basis.scaled(Vector3.ONE * BUST_SCALE), t.origin + Vector3(0, PEDESTAL.y, 0)))
+		var node := MultiMeshInstance3D.new()
+		node.name = "SignerBusts%d" % (k + 1)
+		node.multimesh = mm
+		node.visibility_range_end = 420.0
+		add_child(node)
+		busts += mine.size()
+	scene.free()

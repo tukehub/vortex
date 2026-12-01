@@ -236,6 +236,11 @@ func _build_world() -> void:
 		# Gjirokastër's old town: grey limestone setts, no Muradie frontages.
 		road.surface_mat.set_shader_parameter("stone_section", _road_section(tj.setts, reverse))
 		road.surface_mat.set_shader_parameter("stone_tint", Vector3(0.25, 0.25, 0.245))
+	if city_id == "vlore":
+		# Start and finish share the line before Sheshi i Flamurit: a gantry over it.
+		var gantry := StartGantry.new()
+		road.add_child(gantry)
+		gantry.build(track)
 	var route_signs := RouteSigns.new()
 	route_signs.name = "RouteSigns"
 	road.add_child(route_signs)
@@ -825,9 +830,10 @@ func _process(dt: float) -> void:
 	props.update_vegetation(cam.global_position, -cam.global_transform.basis.z)
 	if sea_rocks != null:
 		sea_rocks.update(cam.global_position, dt)
-	reflections.update_focus(track.pos(player.s, player.d), track.tangent(player.s))
+	var player_s := track.geo(player.s, player.via)
+	reflections.update_focus(track.pos(player_s, player.d), track.tangent(player_s))
 	if sky.wet > 0.01:
-		sky.set_rain_ground(track.pos(player.s, 0.0 if city_id == "tirane" else player.d), track.tangent(player.s))
+		sky.set_rain_ground(track.pos(player_s, 0.0 if city_id == "tirane" else player.d), track.tangent(player_s))
 	Sfx.listener_pos = cam.global_position
 	if state in ["race", "finish"]:
 		Sfx.set_mix(Sfx.danger_of(player), Sfx.space_near(cam.global_position, props.landmarks))
@@ -1116,7 +1122,7 @@ func _update_weather(dt: float) -> void:
 	_light_clock += dt
 	if _light_clock >= 0.15:
 		_light_clock = 0.0
-		props.update_lights(track.pos(player.s, player.d), track.tangent(player.s))
+		props.update_lights(track.pos(track.geo(player.s, player.via), player.d), track.tangent(track.geo(player.s, player.via)))
 	sky.advance(dt)
 	if net == null:
 		race.wet = sky.wet > 0.5

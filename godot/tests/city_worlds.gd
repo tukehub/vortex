@@ -176,7 +176,8 @@ func _ready() -> void:
 				"vlora_house": "VloreHeritage/VloraHouseFacade", "muradie_mosque": "VloreHeritage/MuradieMasonry",
 				"petro_marko": "VloreCivic/PetroMarkoTheatre", "skela_roundabout": "VloreCivic/SkelaPlantedIsland",
 				"lungomare_gateway": "VloreCivic/LungomareTwinWings", "waterfront_courts": "WaterfrontCourts/CourtSurfacesAndFixtures",
-				"vlore_municipality": "VloreCivic/MunicipalityFacade", "lungomare_paragliders": "Paragliders/Paraglider0"}
+				"vlore_municipality": "VloreCivic/MunicipalityFacade", "lungomare_paragliders": "Paragliders/Paraglider0",
+				"flag_square_island": "VloreCivic/SkelaPlantedIsland"}
 			for id: String in expected:
 				var root := marks.get_node(id) as Node3D
 				assert(root.get_node_or_null(str(expected[id])) != null, "Vlorë landmark model missing: " + id)
@@ -227,7 +228,7 @@ func _test_vlore_circuit(scene: RaceScene, marks: Node) -> void:
 	# Out and back on the seafront road: two one-way carriageways of two
 	# lanes, joined into one road (tests/vlore_one_road).
 	assert(bool(data.get("one_way", false)) and int(data.get("lanes", 0)) == 2, "Vlorë is raced on one-way carriageways")
-	assert(is_equal_approx(track.half_w, 4.5), "each carriageway is 9 m wide")
+	assert(is_equal_approx(track.half_w, 5.5), "each carriageway is 11 m wide")
 	assert(scene.road.surface_mat.get_shader_parameter("one_way") == true, "a dashed lane line, not a centre line, down each carriageway")
 	# Outbound, from the line on Bulevardi Ismail Qemali past Kuzum Baba
 	# down to the waterfront courts; back the same way after the far loop.
@@ -257,27 +258,35 @@ func _test_vlore_circuit(scene: RaceScene, marks: Node) -> void:
 		var second: float = first[landmark][1]
 		assert(second > back, "Vlorë return passes the landmarks in reverse order: " + landmark)
 		back = second
-	# A sprint: from the line by Sheshi i Flamurit down past the Muradie
-	# Mosque, back up to it and home through the Muradie quarter to the
-	# finish on the Muradie street; the turn at the square past the line
-	# only closes the loop and is not drawn.
+	# A lap from the line just before Sheshi i Flamurit, round the square's
+	# island, down past the Muradie Mosque and back, home through the Muradie
+	# quarter to the same line: no sprint, no hidden turn.
 	var mosque := _passes(track, (marks.get_node("muradie_mosque") as Node3D).position)
-	assert(track.sprint and data.has("sprint"), "Vlorë is a sprint (track.json sprint)")
-	assert(mosque.size() == 2 and mosque[0] < first["petro_marko"][0] and back < mosque[1] and mosque[1] < track.finish_s,
-		"the run starts past the mosque and finishes past it again")
-	assert(track.finish_s > track.L - 260.0 and track.finish_s < track.L - 80.0, "the finish is near the start, short of the turn (%.0f of %.0f m)" % [track.finish_s, track.L])
-	var line_gap := track.pos(0.0, 0.0).distance_to(track.pos(track.finish_s, 0.0))
-	assert(line_gap > 40.0 and line_gap < 120.0, "the finish on the Muradie street, by the square (%.1f m from the start)" % line_gap)
+	assert(not track.sprint and not data.has("sprint"), "Vlorë is a lap with one line")
+	assert(mosque.size() == 2 and mosque[0] < first["petro_marko"][0] and back < mosque[1],
+		"the lap passes the mosque out and back")
+	for probe in range(0, int(track.L), 50):
+		assert(not track.hidden(float(probe)), "no part of the lap is hidden (%d m)" % probe)
+	assert(scene.road.surface_mat.get_shader_parameter("finish_s") == -1.0, "one chequer: the line is the finish")
 	var street: Array = data.stone_street
-	var fin := track.pos(track.finish_s, 0.0)
-	var on_street := Geometry2D.get_closest_point_to_segment(Vector2(fin.x, fin.z), Vector2(street[0][0], street[0][1]),
-		Vector2(street[1][0], street[1][1])).distance_to(Vector2(fin.x, fin.z))
-	assert(on_street < 4.0, "the finish lies on the cobbled Muradie street (%.1f m off it)" % on_street)
-	assert(track.hidden(track.finish_s + RaceTrack.SPRINT_RUNOUT + 10.0) and not track.hidden(5.0) and not track.hidden(track.finish_s - 5.0),
-		"the turn past the line is hidden, the grid and the finish are not")
-	assert(scene.road.surface_mat.get_shader_parameter("finish_s") == track.finish_s, "a chequer at the finish too")
-	var race := Race.new(track, {"laps": 3, "seed": 7})
-	assert(race.laps == 1 and is_equal_approx(race.distance, track.finish_s), "a sprint is one run to the finish, whatever the laps")
+	var line := track.pos(0.0, 0.0)
+	var to_street := Geometry2D.get_closest_point_to_segment(Vector2(line.x, line.z), Vector2(street[0][0], street[0][1]),
+		Vector2(street[1][0], street[1][1])).distance_to(Vector2(line.x, line.z))
+	assert(to_street < 45.0, "the line just past the top of the Muradie street (%.1f m)" % to_street)
+	var gantry := scene.road.get_node_or_null("StartGantry") as StartGantry
+	assert(gantry != null and gantry.span > 2.0 * track.half_w, "a gantry spans the line")
+	var race := Race.new(track, {"laps": 1, "seed": 7})
+	assert(race.laps == 1 and is_equal_approx(race.distance, track.L), "one lap is the whole run")
+	# Sheshi Pavarsia can be gone round either side (tests/vlore_roundabout).
+	assert(track.crossings.size() == 2, "both ways round Sheshi Pavarsia")
+	# The museum: in view of the road it now passes, its signers before it.
+	var house := marks.get_node("independence_museum/IndependenceHouse") as IndependenceHouse
+	assert(house.busts == IndependenceHouse.ARC.size(), "the signers' busts stand before the museum (%d)" % house.busts)
+	var museum_at := (marks.get_node("independence_museum") as Node3D).position
+	assert(track.dist_to(museum_at.x, museum_at.z) < 45.0, "the road passes the museum")
+	for spot: Transform3D in IndependenceHouse.signer_spots():
+		var w := (marks.get_node("independence_museum") as Node3D).transform * spot.origin
+		assert(track.dist_to(w.x, w.z) > track.half_w + 4.0, "a signer stands clear of the road")
 	# Pickups spread over both carriageways where they are one road.
 	var across := 0
 	for p: Dictionary in race.pickups:
@@ -302,6 +311,14 @@ func _test_vlore_circuit(scene: RaceScene, marks: Node) -> void:
 	assert(not track.splits.is_empty(), "the Konomi split is in track.json")
 	var fountain := marks.get_node("rrapi_lion/RrapiFountain") as RrapiFountain
 	assert(fountain.island_area > 300.0 and fountain.built_lion, "the island and the lion (%d m2)" % int(fountain.island_area))
+	# The spring larger than life, people filling bottles in its jet.
+	assert(fountain.people == 3 and fountain.bottle_top != Vector3.INF, "people at the lion spring (%d)" % fountain.people)
+	var spring := fountain.get_node("Spring") as Node3D
+	for person in spring.get_children():
+		if not str(person.name).begins_with("Person_"):
+			continue
+		var w := (person as Node3D).global_position
+		assert(track.dist_to(w.x, w.z) > track.half_w + 2.0, "%s stands off the road" % person.name)
 	var lion_at := (marks.get_node("rrapi_lion") as Node3D).position
 	var near_lion := _passes(track, lion_at)
 	for s_at: float in near_lion:
@@ -309,13 +326,13 @@ func _test_vlore_circuit(scene: RaceScene, marks: Node) -> void:
 	assert(track.dist_to(lion_at.x, lion_at.z) > track.half_w + 4.0, "the fountain stands clear of both roads")
 	assert(marks.get_node_or_null("rrapi_tree/RrapiTree") != null, "the plane tree")
 	assert(scene.infill != null and scene.infill.blocks > 120, "apartment blocks behind the boulevard (%d)" % (scene.infill.blocks if scene.infill else 0))
-	# None on the race line, the hidden turn across the square included (the grid stands there).
+	# None on the race line, the turn round the square included.
 	var infill: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://assets/cities/vlore/infill.json"))
 	for block: Array in infill.blocks:
 		var reach := Vector2(float(block[3]), float(block[4])).length() * 0.5
 		var gap := track.dist_to(float(block[0]), float(block[1])) - reach
 		assert(gap > track.half_w, "apartment block at (%.0f, %.0f) on the race line" % [float(block[0]), float(block[1])])
-	print("VLORE SPRINT: %.0f m to the line, %d pickups across, island %d m2, %d infill blocks" % [track.finish_s, across, int(fountain.island_area), scene.infill.blocks])
+	print("VLORE LAP: %.0f m, %d pickups across, island %d m2, %d people at the spring, %d infill blocks" % [track.L, across, int(fountain.island_area), fountain.people, scene.infill.blocks])
 	# The two passes never overlap: wherever the lap comes back past itself,
 	# each keeps its own carriageway (side by side, as one road).
 	var tight := INF

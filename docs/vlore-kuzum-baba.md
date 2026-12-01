@@ -29,39 +29,40 @@ the boulevard below, shows its towers above the rooftops.
 ## Start/finish
 
 The line was first inside the square's turn (tightest radius ≈ 28 m within
-40 m of it), then on Bulevardi Ismail Qemali 102 m before the park. Vlorë is
-now a **sprint** ([the road and the sea](vlore-out-and-back.md#the-sprint)):
+40 m of it), then on Bulevardi Ismail Qemali 102 m before the park, then a
+sprint from the boulevard to the Muradie street. Vlorë is now a **lap** with
+one line for the start and the finish
+([the road and the sea](vlore-out-and-back.md#the-line)):
 
-- **Start.** On the southbound carriageway by Sheshi i Flamurit.
-- **Finish.** On the cobbled Muradie street, 70 m east of the start: the
-  way home leaves the boulevard at the Muradie Mosque and comes up through
-  the quarter ([Home through Muradie](vlore-out-and-back.md)).
-- **The run.** It passes the park out and back and does not turn at the
-  square. The turn there lies past both lines and is never raced.
+- **The line.** On the short straight where the way home comes off the
+  Muradie street toward Sheshi i Flamurit, under a chequered gantry. Over
+  the grid and the run in to the finish the Independence Monument stands
+  ahead, within 30° of the road.
+- **The lap.** It opens with the turn round the square's island, passes
+  the park out and back, and comes home through the Muradie quarter
+  ([Home through Muradie](vlore-out-and-back.md)).
 
-`tools/pipeline/finish_line.py` (`place_sprint`) rotates the closed lap to
-start there and records both lines in `track.json` `"sprint"`:
+`tools/pipeline/finish_line.py` (`place_line_at`) rotates the closed lap to
+start there (`cities.py` `'start_line'`):
 
 ```sh
-python3 -c "import sys; sys.path.insert(0, 'tools/pipeline'); import finish_line; finish_line.process_sprint('vlore')"
 python3 tools/pipeline/landmark_anchors.py vlore  # add new landmarks + keepouts
 python3 tools/pipeline/glb_cut.py vlore 1222923149
 ```
 
-All three only touch the processed data they name (track.json order,
-props.json rows, the temple's index triangles in buildings.glb) and are
-idempotent; `build_city.py` applies the same placement on a full rebuild.
+Both only touch the processed data they name (props.json rows, the
+temple's index triangles in buildings.glb) and are idempotent;
+`build_city.py` places the line on a full rebuild.
 Everything else in the city (tunnel, turnaround, crossings, furniture) is
 located by world position, so it is unaffected.
 
 Tests: `tests/vlore_kuzum_baba` checks:
 
-- the start on the boulevard's straight and the finish on the Muradie
-  street's, in both directions,
-- that the finish is 40–120 m from the start, on the cobbled street,
-- that the park is passed out and back,
+- one line, just before the square's island, with the monument ahead over
+  the grid (forward) and the grid's bend gentle enough to start on,
+- that the park is passed out and back, in both directions,
 - that the landmarks are built and face west, with no building
   inside the temple and no trees in the keepouts.
 
 `tools/pipeline/test_finish_line.py` and `tests/city_worlds` cover the
-sprint's order.
+line and the lap's order.

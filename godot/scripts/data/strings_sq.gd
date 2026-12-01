@@ -390,6 +390,7 @@ const T := {
 	"sign.newborn": "NEWBORN",
 	"sign.flamurtari": "FLAMURTARI",
 	"sign.petro_marko": "TEATRI PETRO MARKO",
+	"sign.start_finish": "NISJA · MBËRRITJA",
 	"sign.vlore_municipality": "BASHKIA VLORË",
 	"sign.independence_year": "1912",
 	"sign.korce_museum": "MUZEU I\nARSIMIT\nKORÇË",

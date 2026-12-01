@@ -30,7 +30,23 @@ func _ready() -> void:
 			# Vlorë's one road paints each crossing across the other half too,
 			# unless that half has its own crossing there.
 			var mirrored := marks.size() - rows.size()
-			check(mirrored == 0 if city_id == "tirane" else mirrored > rows.size() / 2, "%s paints every crossing, on both halves of one road (reverse=%s, %d mirrored)" % [city_id, reverse, mirrored])
+			# Crossings on the joined road: each is mirrored onto the other half,
+			# unless that half has its own mapped crossing within 55 m.
+			var paired := 0
+			var expected := 0
+			for row in rows:
+				var at := track.locate_xz(float(row[0]), float(row[1]))
+				var k := posmod(roundi(at.x / track.ds), track.M)
+				if track.PAIR.size() != track.M or track.PAIR[k] < 0:
+					continue
+				paired += 1
+				var mirror := track.mod_s(track.PAIR[k] * track.ds - (at.x - k * track.ds))
+				var own := false
+				for other in rows:
+					own = own or absf(track.wrap_s(track.locate_xz(float(other[0]), float(other[1])).x - mirror)) <= 55.0
+				if not own:
+					expected += 1
+			check(mirrored == 0 if city_id == "tirane" else (paired > rows.size() / 3 and mirrored == expected), "%s paints every crossing, on both halves of one road (reverse=%s, %d mirrored of %d expected, %d paired)" % [city_id, reverse, mirrored, expected, paired])
 			check(int(road.surface_mat.get_shader_parameter("crossing_count")) == marks.size(), "crossing count reaches the shader")
 			var sent: PackedVector2Array = road.surface_mat.get_shader_parameter("crossings")
 			check(sent.size() == RoadMesh.MAX_CROSSINGS, "the shader array is always full length")

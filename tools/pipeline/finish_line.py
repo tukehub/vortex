@@ -88,6 +88,18 @@ def place_finish_before(points, anchor_xz, metres):
                                            'distance_to_anchor': round(float(np.hypot(*(xz[near] - anchor_xz))), 1)}
 
 
+def place_line_at(points, line_xz):
+    """Rotate closed `points` to start (and finish) at the sample nearest
+    `line_xz`, which only one pass of the lap comes near (Vlorë: the way
+    home off the Muradie street, just before Sheshi i Flamurit). No
+    straightness check: the grid may stand on a bend. Returns (points, info)."""
+    xz = np.asarray([[p[0], p[2]] for p in points], float)
+    dist = np.hypot(xz[:, 0] - line_xz[0], xz[:, 1] - line_xz[1])
+    best = int(np.argmin(dist))
+    return points[best:] + points[:best], {'index': best, 'distance': round(float(dist[best]), 1),
+                                           'tightest_radius_m': round(min(tightest_radius(xz, best), 1e6))}
+
+
 def place_sprint(points, line_xz, finish_xz=None):
     """An out-and-back raced once without turning at the line: the lap passes
     `line_xz` twice, a carriageway apart. Rotate closed `points` to start on

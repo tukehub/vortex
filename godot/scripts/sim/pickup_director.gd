@@ -138,7 +138,7 @@ func _can_edit(race, s: float) -> bool:
 	for c: CarState in race.cars:
 		if c.is_player:
 			# World distance also protects nearby parallel streets and hairpins.
-			if race.track.pos(c.s, c.d).distance_squared_to(pos) <= VISIBLE_GUARD * VISIBLE_GUARD:
+			if race.track.pos(race.track.geo(c.s, c.via), c.d).distance_squared_to(pos) <= VISIBLE_GUARD * VISIBLE_GUARD:
 				return false
 		elif not c.finished and absf(race.track.wrap_s(s - c.s)) <= BOT_GUARD:
 			return false

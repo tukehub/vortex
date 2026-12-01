@@ -487,6 +487,7 @@ func physics(c: CarState, dt: float) -> void:
 			c.spin_t = 0.0
 			c.stun_t = 0.0
 			c.d = clampf(c.d, -minf(5.0, hw - 1.2), minf(5.0, hw - 1.2))
+			c.via = 0
 			emit({"t": "respawn", "car": c})
 		return
 	var steer_in := c.ctrl.steer
@@ -575,7 +576,9 @@ func physics(c: CarState, dt: float) -> void:
 	var a_lat: float = def.grip * grip_accel * (1.0 + c.drift * drift_grip) * (1.8 if c.hbrake_t > 0.0 else 1.0) * (0.93 if wet else 1.0)
 	var c_max := minf(0.12, a_lat / (av * av))
 	var cc := c.steer * c_max
-	var k := T.curv(c.s)
+	# Round an island on the other carriageway, the frame is that road's.
+	var g := T.geo(c.s, c.via) - c.s
+	var k := T.curv(c.s + g)
 	# Tight inside bends must not turn a small steering offset into a
 	# near-threefold burst of track progress and camera speed.
 	var dsdt := v * cos(c.yaw) / maxf(0.8, 1.0 - k * c.d)
@@ -601,14 +604,14 @@ func physics(c: CarState, dt: float) -> void:
 	# sample normals. At a few sharp bends its local geometry can differ enough
 	# to multiply world speed or even fold backwards at the road edge. Measure
 	# the actual segment and constrain progress to the intended forward travel.
-	var origin := T.pos(c.s, c.d)
-	var tangent3 := T.tangent(c.s)
-	var normal3 := T.normal(c.s)
+	var origin := T.pos(c.s + g, c.d)
+	var tangent3 := T.tangent(c.s + g)
+	var normal3 := T.normal(c.s + g)
 	var tangent := Vector2(tangent3.x, tangent3.z).normalized()
 	var normal := Vector2(normal3.x, normal3.z).normalized()
 	var base_delta := Vector2.ZERO
 	for i in 4:
-		var next := T.pos(c.s + s_step, c.d)
+		var next := T.pos(c.s + g + s_step, c.d)
 		base_delta = Vector2(next.x - origin.x, next.z - origin.z)
 		var forward := base_delta.dot(tangent)
 		if forward * longitudinal_step <= 0.0:
@@ -623,7 +626,7 @@ func physics(c: CarState, dt: float) -> void:
 		var ratio := clampf(absf(longitudinal_step / forward), 0.25, 3.0)
 		s_step = clampf(s_step * ratio, -absf(longitudinal_step) * 4.0, absf(longitudinal_step) * 4.0)
 	if not is_zero_approx(s_step):
-		var refined := T.pos(c.s + s_step, c.d)
+		var refined := T.pos(c.s + g + s_step, c.d)
 		base_delta = Vector2(refined.x - origin.x, refined.z - origin.z)
 		if base_delta.dot(tangent) * longitudinal_step <= 0.0:
 			s_step = 0.0
@@ -631,7 +634,7 @@ func physics(c: CarState, dt: float) -> void:
 	# Cancel sideways motion caused by normal interpolation itself, subject to
 	# the same lateral bound as steering and impacts.
 	lateral_step = clampf(lateral_step - base_delta.dot(normal), -lateral_limit * dt, lateral_limit * dt)
-	var end := T.pos(c.s + s_step, c.d + lateral_step)
+	var end := T.pos(c.s + g + s_step, c.d + lateral_step)
 	var actual_distance := Vector2(end.x - origin.x, end.z - origin.z).length()
 	var intended_distance := Vector2(longitudinal_step, lateral_speed * dt).length()
 	if actual_distance > intended_distance + 0.00001:
@@ -640,8 +643,11 @@ func physics(c: CarState, dt: float) -> void:
 		lateral_step *= scale
 	c.d += lateral_step
 	c.lat_v *= exp(-4.0 * dt)
+	var s_was := c.s
 	c.progress += s_step
 	c.s = T.mod_s(c.progress)
+	_update_via(c, s_was)
+	g = T.geo(c.s, c.via) - c.s
 	# Lungomare's rounded median: the tyres climb a 10 cm hump, which scrubs a
 	# little speed and tips the car off its slopes.
 	var slope := T.median_slope(c.s, c.d)
@@ -650,10 +656,12 @@ func physics(c: CarState, dt: float) -> void:
 		c.lat_v -= slope * MEDIAN_PUSH * dt
 	# walls; where the other carriageway runs alongside with nothing between
 	# (Vlorë), the road reaches its far edge
-	var lim_r := T.edge_right(c.s) - 1.1
-	var lim_l := T.edge_left(c.s) - 1.1
+	var lim_r := T.edge_right(c.s + g) - 1.1
+	var lim_l := T.edge_left(c.s + g) - 1.1
 	if c.d > lim_r or c.d < -lim_l:
-		var sd := 1.0 if c.d > 0.0 else -1.0
+		# Which wall: round an island on the other carriageway the road lies
+		# wholly to one side of the frame's line, so not the sign of d.
+		var sd := 1.0 if c.d > lim_r else -1.0
 		c.d = lim_r if sd > 0.0 else -lim_l
 		var into := (v * sin(c.yaw) + c.lat_v) * sd
 		if into > 0.0:
@@ -685,6 +693,22 @@ func physics(c: CarState, dt: float) -> void:
 const CAR_HALF_LENGTH := 2.18
 const CAR_HALF_WIDTH := 0.98
 const CAR_CORNER := 0.30
+
+
+## Round a roundabout both ways: a car that reaches an island's nose on the
+## other pass's carriageway goes round on that side (RaceTrack crossings),
+## and is back on its own pass where the two meet again.
+func _update_via(c: CarState, s_was: float) -> void:
+	if track.crossings.is_empty():
+		return
+	if c.via > 0:
+		if not track.in_crossing(c.via - 1, c.s):
+			c.via = 0
+		return
+	var k := track.crossing_taken(s_was, c.s, c.d)
+	if k >= 0:
+		c.via = k + 1
+		emit({"t": "crossing", "car": c})
 
 
 ## Highest speed from which a car at `s` can still slow, at `decel`, to what
@@ -723,19 +747,22 @@ func collisions(dt: float = 1.0 / 60.0) -> void:
 			# Where the two passes share one road, a car on the far side can
 			# meet one from the other pass, far away along the lap.
 			var across_passes := false
-			if absf(T.wrap_s(b.s - a.s)) > 8.0 or absf(b.d - a.d) > 8.0:
-				if not (T.joined(a.s) and T.joined(b.s)):
+			var ga := T.geo(a.s, a.via)
+			var gb := T.geo(b.s, b.via)
+			if absf(T.wrap_s(b.s - a.s)) > 8.0 or absf(b.d - a.d) > 8.0 or a.via != b.via:
+				# Round an island the wrong way, a car meets the other pass's.
+				if not (T.joined(a.s) and T.joined(b.s)) and a.via == 0 and b.via == 0:
 					continue
 				across_passes = true
-			var ap := T.pos(a.s, a.d)
-			var bp := T.pos(b.s, b.d)
+			var ap := T.pos(ga, a.d)
+			var bp := T.pos(gb, b.d)
 			var delta := Vector2(bp.x - ap.x, bp.z - ap.z)
 			if across_passes and delta.length_squared() > 36.0:
 				continue
-			var at3 := T.tangent(a.s)
-			var bt3 := T.tangent(b.s)
-			var an3 := T.normal(a.s)
-			var bn3 := T.normal(b.s)
+			var at3 := T.tangent(ga)
+			var bt3 := T.tangent(gb)
+			var an3 := T.normal(ga)
+			var bn3 := T.normal(gb)
 			var at := Vector2(at3.x, at3.z).normalized()
 			var bt := Vector2(bt3.x, bt3.z).normalized()
 			var an := Vector2(an3.x, an3.z).normalized()
@@ -765,8 +792,8 @@ func collisions(dt: float = 1.0 / 60.0) -> void:
 			var correction := contact_axis * minf(penetration, separation_limit)
 			a.d -= correction.dot(an) * (mb / tot)
 			b.d += correction.dot(bn) * (ma / tot)
-			a.progress -= correction.dot(at) * (mb / tot) / maxf(0.8, 1.0 - T.curv(a.s) * a.d)
-			b.progress += correction.dot(bt) * (ma / tot) / maxf(0.8, 1.0 - T.curv(b.s) * b.d)
+			a.progress -= correction.dot(at) * (mb / tot) / maxf(0.8, 1.0 - T.curv(ga) * a.d)
+			b.progress += correction.dot(bt) * (ma / tot) / maxf(0.8, 1.0 - T.curv(gb) * b.d)
 			a.s = T.mod_s(a.progress)
 			b.s = T.mod_s(b.progress)
 			if across_passes:
@@ -1035,9 +1062,9 @@ func update_pickups(dt: float) -> void:
 		for c in cars:
 			if c.wreck_t > 0.0 or c.finished:
 				continue
-			var near := absf(T.wrap_s(c.s - p.s)) < 3.2 and absf(c.d - p.d) < 2.6
-			if not near and at != Vector3.INF and T.joined(c.s):
-				var here := T.pos(c.s, c.d)
+			var near := c.via == 0 and absf(T.wrap_s(c.s - p.s)) < 3.2 and absf(c.d - p.d) < 2.6
+			if not near and at != Vector3.INF and (T.joined(c.s) or c.via > 0):
+				var here := T.pos(T.geo(c.s, c.via), c.d)
 				near = Vector2(here.x - at.x, here.z - at.z).length() < 2.9 and absf(here.y - at.y) < 2.0
 			if near:
 				var slot := pickup_slot(c, str(p.type))
@@ -1270,14 +1297,22 @@ func ai_drive(c: CarState, dt: float) -> void:
 			var ds := T.wrap_s(o.s - c.s)
 			if ds > 0.0 and ds < 24.0 and absf(o.d - c.d) < 2.6 and c.v > o.v + 0.5:
 				d_t = o.d + (-3.6 if o.d > 0.0 else 3.6)
-		ai.d_t = clampf(d_t, -T.edge_left(c.s) + 1.7, T.edge_right(c.s) - 1.7)
+		# Bots keep to their own side of a roundabout; the other way round is
+		# the driver's choice.
+		var middle := T.crossing_join_ahead(c.s, 120.0) if c.via == 0 else 0.0
+		if middle < 0.0:
+			d_t = maxf(d_t, middle + 2.4)
+		elif middle > 0.0:
+			d_t = minf(d_t, middle - 2.4)
+		var gs := T.geo(c.s, c.via)
+		ai.d_t = clampf(d_t, -T.edge_left(gs) + 1.7, T.edge_right(gs) - 1.7)
 		# A sprint ends at the line: past it, pull up.
 		if track.sprint and c.finished:
 			ai.v_t = 0.0
 	c.ctrl.gas = c.v < ai.v_t - 0.5
 	c.ctrl.brake = c.v > ai.v_t + 3.0
 	var v := maxf(c.v, 3.0)
-	var k := T.curv(c.s)
+	var k := T.curv(T.geo(c.s, c.via))
 	var lk := maxf(10.0, v * 0.6)
 	var yaw_des := atan2(ai.d_t - c.d, lk)
 	var dsdt := c.v * cos(c.yaw) / maxf(0.8, 1.0 - k * c.d)
