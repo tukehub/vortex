@@ -6,9 +6,11 @@ extends Node
 ## pixel, and the far terrain ring the same heights tile by tile.
 
 var failures := 0
+var checks := 0
 
 
 func check(ok: bool, message: String) -> void:
+	checks += 1
 	if not ok:
 		failures += 1
 		push_error("CHECK FAILED: " + message)
@@ -23,7 +25,7 @@ func _ready() -> void:
 			_road(city, reverse, chunk)
 	RoadMesh.chunk_length = chunk
 	_terrain("tirane")
-	print("WORLD CHUNKS: failures=%d" % failures)
+	print("WORLD CHUNKS: checks=%d failures=%d" % [checks, failures])
 	get_tree().quit(1 if failures > 0 else 0)
 
 
