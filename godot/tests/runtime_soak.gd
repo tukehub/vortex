@@ -52,8 +52,7 @@ func _menu_sample(label: String) -> void:
 		"static_mb": snappedf(Performance.get_monitor(Performance.MEMORY_STATIC) / 1048576.0, 0.01),
 		# Static caches that outlive a race: they should stop growing once
 		# every city and car has been seen.
-		"caches": {"car_shared": CarVisual.shared.size(), "wheels": CarVisual._wheel_cache.size(),
-			"lamp_bounds": CarVisual._lamp_bounds.size(), "tyre_mats": CarVisual._tyre_materials.size(),
+		"caches": {"car_shared": CarVisual.shared.size(), "tyre_mats": CarVisual._tyre_materials.size(),
 			"fx_mats": FxVisual._mats.size(), "rock_scans": RockField._scans.size()}}
 	report.menu.append(row)
 	print("SOAK MENU ", JSON.stringify(row))

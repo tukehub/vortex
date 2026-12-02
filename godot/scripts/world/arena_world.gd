@@ -1,0 +1,294 @@
+class_name ArenaWorld
+extends RefCounted
+## Builds the points-mode square, bank, wall and central monument.
+
+const GROUND_SHADER := preload("res://shaders/skanderbeg_tiles.gdshader")
+const TILE_DIR := "res://assets/textures/skanderbeg_tiles/"
+const SLAB_SIZE := 1.0           # metres per paving slab; a car is about 4.4 m
+const TILE_GRID := 5.0           # slabs along each side of the tile texture
+const SHADOW_DIST := 55.0        # tight cascade: crisp contact shadows on phones
+const WALL_HEIGHT := 1.5
+const STATUE_SCALE := 2.4        # the bronze, larger than life on the square
+const STATUE_PLINTH := 4.0
+## The bronze is ~7.7 x 17.7 m at STATUE_SCALE (long along z): the plinth holds
+## all four hooves, on a broad step that still fits inside Arena.ISLAND.
+const PLINTH_SIZE := Vector2(10.6, 20.8)
+const STEP_SIZE := Vector2(13.6, 24.4)
+const STEP_HEIGHT := 0.6
+const CORNICE := 0.4
+const SURROUNDINGS := 280.0      # paving beyond the wall, out to the landmarks
+const BERM := 10.0               # outside the wall the bank falls back to the level
+const OVAL_SEGMENTS := 160
+
+
+static func build(root: Node3D, city_id: String, staged: bool) -> Node3D:
+	var environment := Environment.new()
+	var sky := Sky.new()
+	var sky_material := ProceduralSkyMaterial.new()
+	# Golden hour: deep blue overhead, warm haze at the horizon. The polished
+	# slabs reflect this sky, so it is what gives the stone its sheen.
+	sky_material.sky_top_color = Color(0.22, 0.4, 0.72)
+	sky_material.sky_horizon_color = Color(0.84, 0.72, 0.6)
+	sky_material.sky_curve = 0.12
+	sky_material.ground_horizon_color = Color(0.74, 0.66, 0.56)
+	sky_material.ground_bottom_color = Color(0.32, 0.3, 0.28)
+	sky_material.sun_angle_max = 20.0
+	sky_material.sun_curve = 0.1
+	if city_id == "vlore":
+		var panorama := PanoramaSkyMaterial.new()
+		panorama.panorama = load("res://assets/hdri/sky_day.hdr")
+		panorama.energy_multiplier = 0.58
+		sky.sky_material = panorama
+	else:
+		sky.sky_material = sky_material
+	environment.background_mode = Environment.BG_SKY
+	environment.sky = sky
+	# Mostly warm fill, a little of the sky's blue: the stone keeps its colours.
+	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	environment.ambient_light_color = Color(0.84, 0.8, 0.76)
+	environment.ambient_light_sky_contribution = 0.35
+	environment.ambient_light_energy = 0.75
+	if city_id == "vlore":
+		environment.ambient_light_color = Color(0.71, 0.78, 0.86)
+		environment.ambient_light_energy = 0.42
+		environment.ambient_light_sky_contribution = 0.18
+	environment.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
+	# Depth fog: nothing on the cars, the far paving melts into the warm horizon.
+	environment.fog_enabled = true
+	environment.fog_mode = Environment.FOG_MODE_DEPTH
+	environment.fog_light_color = Color(0.78, 0.7, 0.62)
+	environment.fog_light_energy = 1.0
+	environment.fog_density = 0.55
+	environment.fog_depth_begin = 90.0
+	environment.fog_depth_end = 420.0
+	environment.fog_depth_curve = 1.4
+	environment.fog_sky_affect = 0.25
+	environment.fog_aerial_perspective = 0.35
+	environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	environment.glow_enabled = bool(Quality.p.glow)
+	var world := WorldEnvironment.new()
+	world.environment = environment
+	root.add_child(world)
+	var sun := DirectionalLight3D.new()
+	sun.name = "Sun"
+	# Low, warm sun (22 degrees up): long shadows and a glancing sheen on the slabs.
+	sun.rotation_degrees = Vector3(-22.0, 38.0, 0.0)
+	sun.light_color = Color(1.0, 0.84, 0.66)
+	if city_id == "vlore":
+		sun.rotation_degrees = Vector3(-38, 62, 0)
+		sun.light_color = Color(1.0, 0.94, 0.84)
+		environment.fog_light_color = Color(0.68, 0.77, 0.86)
+	sun.light_energy = 1.05 if city_id == "vlore" else 1.45
+	sun.light_specular = 0.8
+	sun.shadow_enabled = true
+	Quality.apply_sun(sun)
+	# Two splits at most on phones; one orthographic map on the lower presets.
+	sun.directional_shadow_mode = (DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+		if int(Quality.p.shadow_splits) >= 2 else DirectionalLight3D.SHADOW_ORTHOGONAL)
+	sun.directional_shadow_split_1 = 0.3
+	sun.directional_shadow_blend_splits = false
+	sun.directional_shadow_max_distance = SHADOW_DIST
+	root.add_child(sun)
+	# The square's paving, with room outside the wall so the horizon is not a cliff.
+	var ground := MeshInstance3D.new()
+	var plane := PlaneMesh.new()
+	plane.size = Vector2((Arena.HALF_X + SURROUNDINGS) * 2.0, (Arena.HALF_Z + SURROUNDINGS) * 2.0)
+	ground.mesh = plane
+	# Honed limestone slabs, each turned and toned on its own, damp in patches.
+	var paving := ShaderMaterial.new()
+	if city_id == "vlore":
+		paving.shader = preload("res://shaders/flag_square.gdshader")
+		paving.set_shader_parameter("albedo_tex", load("res://assets/textures/museum_marble_diff.jpg"))
+		paving.set_shader_parameter("normal_tex", load("res://assets/textures/museum_marble_nor.jpg"))
+		paving.set_shader_parameter("roughness_tex", load("res://assets/textures/museum_marble_rough.jpg"))
+		paving.set_shader_parameter("island_radius", Arena.ISLAND)
+	else:
+		paving.shader = GROUND_SHADER
+		paving.set_shader_parameter("albedo_tex", load(TILE_DIR + "skanderbeg_tiles_diff_1k.jpg"))
+		paving.set_shader_parameter("roughness_tex", load(TILE_DIR + "skanderbeg_tiles_rough_1k.jpg"))
+		paving.set_shader_parameter("normal_tex", load(TILE_DIR + "skanderbeg_tiles_nor_gl_1k.jpg"))
+		paving.set_shader_parameter("sub_grid_divisions", TILE_GRID)
+		paving.set_shader_parameter("tile_scale", 1.0 / (SLAB_SIZE * TILE_GRID))
+	ground.material_override = paving
+	ground.name = "SquarePaving"
+	root.add_child(ground)
+	# The banked lip round the oval, in the same stone (the shaders tile in
+	# world space, so the joints run on across the seam).
+	var outline := _oval_outline()
+	var bank := MeshInstance3D.new()
+	bank.name = "SquareBank"
+	bank.mesh = _bank_mesh(outline)
+	bank.material_override = paving
+	root.add_child(bank)
+	root.add_child(_wall_mesh(outline, city_id))
+	await WorldBuild.stage(root, staged, 0.35)
+	# The island in the middle carries the statue.
+	var statue: Node3D
+	var island := MeshInstance3D.new()
+	var drum := CylinderMesh.new()
+	drum.top_radius = Arena.ISLAND
+	drum.bottom_radius = Arena.ISLAND
+	drum.height = 1.0
+	drum.radial_segments = 48
+	island.mesh = drum
+	island.position.y = 0.5
+	var stone := StandardMaterial3D.new()
+	stone.albedo_color = Color(0.5, 0.48, 0.46)
+	stone.albedo_texture = load("res://assets/landmarks/plinth_stone.jpg")
+	stone.uv1_triplanar = true
+	stone.uv1_scale = Vector3(0.17, 0.17, 0.17)
+	island.material_override = stone
+	root.add_child(island)
+	if city_id == "vlore":
+		var turf := MeshInstance3D.new()
+		var lawn := CylinderMesh.new()
+		lawn.top_radius = Arena.ISLAND - 0.42
+		lawn.bottom_radius = lawn.top_radius
+		lawn.height = 0.08
+		lawn.radial_segments = drum.radial_segments
+		turf.mesh = lawn
+		turf.position.y = 1.0
+		var grass := StandardMaterial3D.new()
+		grass.albedo_texture = preload("res://assets/textures/grass_diff.jpg")
+		grass.uv1_triplanar = true
+		grass.uv1_scale = Vector3.ONE * 0.36
+		grass.albedo_color = Color("#698254")
+		grass.roughness = 0.96
+		turf.material_override = grass
+		root.add_child(turf)
+		statue = IndependenceMonument.new()
+		statue.name = "IndependenceMonument"
+		statue.position.y = 1.08
+		statue.rotation_degrees.y = IndependenceMonument.ARENA_YAW
+		root.add_child(statue)
+	else:
+		statue = _build_skanderbeg(root, stone)
+	await WorldBuild.stage(root, staged, 0.65)
+	var surroundings := ArenaSurroundings.new()
+	surroundings.name = "Surroundings"
+	root.add_child(surroundings)
+	surroundings.build(Arena.HALF_X, Arena.HALF_Z, city_id)
+	await WorldBuild.stage(root, staged, 0.9)
+	return statue
+
+
+static func _build_skanderbeg(root: Node3D, stone: StandardMaterial3D) -> Node3D:
+	# Skanderbeg on a tall plinth, well above the cars, the landmark of the square:
+	# a broad step, the block, and a cornice the horse stands on.
+	var top := 1.0
+	for part in [[STEP_SIZE, STEP_HEIGHT, "PlinthStep"], [PLINTH_SIZE, STATUE_PLINTH, "Plinth"],
+			[PLINTH_SIZE + Vector2(0.8, 0.8), CORNICE, "PlinthCornice"]]:
+		var size: Vector2 = part[0]
+		var height: float = part[1]
+		var block := LandmarkKit.box_instance(Vector3(size.x, height, size.y), stone)
+		block.name = part[2]
+		block.position.y = top + height * 0.5
+		root.add_child(block)
+		top += height
+	var statue_scene: PackedScene = load("res://assets/landmarks/skanderbeg_approx.glb")
+	if statue_scene == null:
+		return null
+	var statue := statue_scene.instantiate() as Node3D
+	statue.name = "Skanderbeg"
+	statue.position.y = top
+	statue.scale = Vector3.ONE * STATUE_SCALE
+	root.add_child(statue)
+	return statue
+
+
+## The oval of Arena.wall(), closed, counter-clockwise seen from above.
+static func _oval_outline(segments := OVAL_SEGMENTS) -> PackedVector2Array:
+	var outline := PackedVector2Array()
+	for i in segments:
+		var angle := TAU * i / segments
+		outline.append(Vector2(cos(angle) * Arena.HALF_X, sin(angle) * Arena.HALF_Z))
+	return outline
+
+
+## The bank: rings stepped in from the wall over Arena.BANK at Arena.ground()
+## heights, then a short berm back down to the level outside the wall.
+static func _bank_mesh(outline: PackedVector2Array) -> ArrayMesh:
+	var offsets := [-BERM, 0.0]       # negative: outside the wall
+	for k in 7:
+		offsets.append(Arena.BANK * (k + 1) / 6.0)   # the last ring is past the bank: level
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var rings := []
+	for t: float in offsets:
+		var ring := []
+		for p in outline:
+			var inward := -(Arena.wall(p).n as Vector2)
+			var q := p + inward * t
+			var y := Arena.RIM * (1.0 + t / BERM) if t < 0.0 else (Arena.RIM if t == 0.0 else Arena.ground(q))
+			ring.append(Vector3(q.x, y, q.y))
+		rings.append(ring)
+	for r in rings.size() - 1:
+		var outer: Array = rings[r]
+		var inner: Array = rings[r + 1]
+		for i in outline.size():
+			var j := (i + 1) % outline.size()
+			for v in [outer[i], inner[i], outer[j], outer[j], inner[i], inner[j]]:
+				st.set_uv(Vector2((v as Vector3).x, (v as Vector3).z))
+				st.add_vertex(v)
+	st.generate_normals()
+	st.generate_tangents()
+	return st.commit()
+
+
+## The barrier round the oval of Arena.wall(), its foot on the rim of the bank.
+static func _wall_mesh(outline: PackedVector2Array, city_id: String) -> MeshInstance3D:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var run := 0.0
+	var foot := Arena.RIM - 0.05
+	var top := Arena.RIM + WALL_HEIGHT
+	for i in outline.size():
+		var a := outline[i]
+		var b := outline[(i + 1) % outline.size()]
+		var length := a.distance_to(b)
+		var out := Arena.wall((a + b) * 0.5).n as Vector2
+		var normal := Vector3(-out.x, 0.0, -out.y)
+		var quad := [Vector3(a.x, foot, a.y), Vector3(b.x, foot, b.y), Vector3(b.x, top, b.y), Vector3(a.x, top, a.y)]
+		var uvs := [Vector2(run / 6.0, 1.0), Vector2((run + length) / 6.0, 1.0), Vector2((run + length) / 6.0, 0.0), Vector2(run / 6.0, 0.0)]
+		for index in [0, 1, 2, 0, 2, 3]:
+			st.set_color(Color.WHITE)
+			st.set_normal(normal)
+			st.set_uv(uvs[index])
+			st.add_vertex(quad[index])
+		if city_id == "vlore":
+			var outside := -normal * 0.48
+			var top_a := Vector3(a.x, top, a.y)
+			var top_b := Vector3(b.x, top, b.y)
+			LandmarkKit.quad_facing(st, top_a, top_b, top_b + outside, top_a + outside, Color.WHITE, Vector3.UP)
+		run += length
+	var mesh := MeshInstance3D.new()
+	mesh.name = "Wall"
+	mesh.mesh = st.commit()
+	var material := StandardMaterial3D.new()
+	material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	if city_id == "vlore":
+		material.albedo_texture = preload("res://assets/textures/concrete_wall_diff.jpg")
+		material.normal_enabled = true
+		material.normal_texture = preload("res://assets/textures/concrete_wall_nor.jpg")
+		material.normal_scale = 0.45
+		material.uv1_triplanar = true
+		material.uv1_scale = Vector3.ONE * 0.32
+		material.roughness = 0.86
+	else:
+		material.albedo_texture = _stripes()
+		material.roughness = 0.7
+		material.emission_enabled = true
+		material.emission = Color(0.9, 0.15, 0.3)
+		material.emission_energy_multiplier = 0.25
+	mesh.material_override = material
+	return mesh
+
+
+static func _stripes() -> ImageTexture:
+	var image := Image.create(64, 16, false, Image.FORMAT_RGB8)
+	for x in 64:
+		for y in 16:
+			image.set_pixel(x, y, Color(0.92, 0.16, 0.24) if (x + y) % 32 < 16 else Color(0.94, 0.94, 0.94))
+	# Mipmapped: unfiltered, the stripes shimmer along the far wall.
+	image.generate_mipmaps()
+	return ImageTexture.create_from_image(image)

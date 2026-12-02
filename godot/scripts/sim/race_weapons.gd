@@ -1,19 +1,27 @@
 class_name RaceWeapons
 extends RefCounted
-## The race's weapons in flight, one tick at a time: eagles and bolts along
-## the lap, mines arming and going off, storm domes. Stateless: everything
-## lives in the Race (its projs, mines and domes are part of its state and
-## its lockstep hash); Race.step() calls these in this order.
+## Travel and collisions for weapons on the race's track ribbon. Race owns
+## the arrays, state hashing and hit consequences.
+
+const INTERCEPT_STEER := 30.0   # m/s sideways: enough to cross a lane in time
+const INTERCEPT_RANGE := 90.0
+
+
+static func step(race: Race, dt: float) -> void:
+	if not race.projs.is_empty():
+		update_projs(race, dt)
+	if not race.mines.is_empty():
+		_update_mines(race, dt)
+	if not race.domes.is_empty():
+		_update_domes(race, dt)
 
 
 static func update_projs(race: Race, dt: float) -> void:
 	var T := race.track
-	var i := race.projs.size() - 1
+	var projs := race.projs
+	var i := projs.size() - 1
 	while i >= 0:
-		if i >= race.projs.size():
-			i = race.projs.size() - 1
-			continue
-		var p: Dictionary = race.projs[i]
+		var p: Dictionary = projs[i]
 		var dead := false
 		p.life -= dt
 		var tgt: CarState = p.target
@@ -73,21 +81,20 @@ static func update_projs(race: Race, dt: float) -> void:
 					dead = true
 					break
 		if not dead:
-			for j in range(race.projs.size() - 1, -1, -1):
-				var q: Dictionary = race.projs[j]
+			for j in range(projs.size() - 1, -1, -1):
+				var q: Dictionary = projs[j]
 				# Dictionary == compares contents; identity is what is meant here.
 				if is_same(q, p) or q.dir == p.dir:
 					continue
 				if absf(T.wrap_s(q.s - p.s)) < 3.5 and absf(q.d - p.d) < 2.6:
 					race.emit({"t": "boom", "kind": q.kind, "s": q.s, "d": q.d})
 					race.emit({"t": "boom", "kind": p.kind, "s": p.s, "d": p.d})
-					for pair in [[p, q], [q, p]]:
-						var shot: Dictionary = pair[0]
-						var eagle: Dictionary = pair[1]
-						if shot.kind == "bolt" and eagle.kind == "eagle" and eagle.target == shot.owner and eagle.owner != shot.owner:
-							shot.owner.fans += Race.FANS.intercept
-							race.emit({"t": "intercept", "car": shot.owner, "by": eagle.owner, "s": eagle.s, "d": eagle.d})
-					race.projs.remove_at(j)
+					var shot := p if p.kind == "bolt" else q
+					var eagle := q if p.kind == "bolt" else p
+					if shot.kind == "bolt" and eagle.kind == "eagle" and eagle.target == shot.owner and eagle.owner != shot.owner:
+						shot.owner.fans += Race.FANS.intercept
+						race.emit({"t": "intercept", "car": shot.owner, "by": eagle.owner, "s": eagle.s, "d": eagle.d})
+					projs.remove_at(j)
 					if j < i:
 						i -= 1
 					dead = true
@@ -96,15 +103,8 @@ static func update_projs(race: Race, dt: float) -> void:
 			dead = true
 			race.emit({"t": "fizzle", "kind": p.kind, "s": p.s, "d": p.d})
 		if dead:
-			for k in range(race.projs.size() - 1, -1, -1):
-				if is_same(race.projs[k], p):
-					race.projs.remove_at(k)
-					break
+			projs.remove_at(i)
 		i -= 1
-
-
-const INTERCEPT_STEER := 30.0   # m/s sideways: enough to cross a lane in time
-const INTERCEPT_RANGE := 90.0
 
 
 ## The nearest eagle that hunts this bolt's owner and flies toward the bolt.
@@ -121,7 +121,7 @@ static func eagle_to_intercept(race: Race, bolt: Dictionary) -> Dictionary:
 	return found
 
 
-static func update_mines(race: Race, dt: float) -> void:
+static func _update_mines(race: Race, dt: float) -> void:
 	var T := race.track
 	for i in range(race.mines.size() - 1, -1, -1):
 		var m: Dictionary = race.mines[i]
@@ -148,17 +148,16 @@ static func update_mines(race: Race, dt: float) -> void:
 		race.mines.pop_front()
 
 
-static func update_domes(race: Race, dt: float) -> void:
+static func _update_domes(race: Race, dt: float) -> void:
 	var T := race.track
 	for i in range(race.domes.size() - 1, -1, -1):
 		var dm: Dictionary = race.domes[i]
-		if dm.warn > 0.0:
-			dm.warn -= dt
-			continue
-		dm.life -= dt
-		if dm.life <= 0.0:
-			race.domes.remove_at(i)
-			continue
+		match CombatRules.tick_dome(dm, dt):
+			CombatRules.DomePhase.WARNING:
+				continue
+			CombatRules.DomePhase.EXPIRED:
+				race.domes.remove_at(i)
+				continue
 		for o in race.cars:
 			if dm.hit_set.has(o.id) or o.finished or o.wreck_t > 0.0:
 				continue

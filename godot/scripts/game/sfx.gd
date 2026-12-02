@@ -15,6 +15,11 @@ extends Node
 ## `<name>.wav`, `<name>_2.wav` ... `<name>_6.wav` so repeats do not sound
 ## copied. Haptics are named patterns with strength, not one buzz.
 
+const POWERUP_SOUNDS := {
+	"eagle": "fire_eagle", "barge": "barge", "ram": "barge",
+	"mine": "mine_drop", "oil": "mine_drop", "shock": "zap",
+	"nitro": "nitro", "shield": "shield", "repair": "repair",
+}
 const DIR := "res://assets/sfx/"
 const BUSES := ["World", "Engine", "Tyres", "Impacts", "Pickups", "Ambience", "UI", "Music", "Voice"]
 ## Buses that are the game world and so take its reverb and filter.
@@ -243,18 +248,6 @@ func _process(dt: float) -> void:
 	haptic_step(dt)
 
 
-## The player's car, both race modes: engine and idle by `ratio` of top
-## speed (silent while wrecked), tyre screech by `slip`, barrier scrape.
-func vehicle_loops(ratio: float, gas_on: bool, alive: bool, slip: float, scrape: float) -> void:
-	var r := clampf(ratio, 0.0, 1.3)
-	if not alive:
-		set_loop("engine_loop", "Engine", 0.0)
-		set_loop("engine_idle_loop", "Engine", 0.0)
-	else:
-		set_loop("engine_loop", "Engine", clampf(0.15 + r * 0.6, 0.0, 0.8) * (1.0 if gas_on else 0.55), 0.7 + r * 1.1)
-		set_loop("engine_idle_loop", "Engine", clampf(0.4 - r * 0.6, 0.0, 0.4), 1.0)
-	set_loop("screech_loop", "Tyres", clampf(slip, 0.0, 0.7), 0.9 + r * 0.2)
-	set_loop("scrape_loop", "Impacts", clampf(scrape * 0.5, 0.0, 0.3), 1.0)
 
 
 # ---------------------------------------------------------------- streams
@@ -370,6 +363,33 @@ func set_loop(name: String, bus: String, vol: float, pitch := 1.0) -> void:
 	p.pitch_scale = clampf(pitch, 0.1, 4.0)
 	if not p.playing:
 		p.play()
+
+
+func set_engine_loops(ratio: float, gas_on: bool, alive: bool) -> void:
+	if not alive:
+		set_loop("engine_loop", "Engine", 0.0)
+		set_loop("engine_idle_loop", "Engine", 0.0)
+		return
+	var load := 1.0 if gas_on else 0.55
+	set_loop("engine_loop", "Engine", clampf(0.15 + ratio * 0.6, 0.0, 0.8) * load, 0.7 + ratio * 1.1)
+	set_loop("engine_idle_loop", "Engine", clampf(0.4 - ratio * 0.6, 0.0, 0.4), 1.0)
+
+
+func set_contact_loops(ratio: float, tyre_slip: float, scrape: float) -> void:
+	set_loop("screech_loop", "Tyres", clampf(tyre_slip, 0.0, 0.7), 0.9 + ratio * 0.2)
+	set_loop("scrape_loop", "Impacts", clampf(scrape * 0.5, 0.0, 0.3), 1.0)
+
+
+func play_powerup(kind: String, at: Vector3, volume: float) -> void:
+	play_at(POWERUP_SOUNDS.get(kind, "fire_bolt"), at, "Pickups", volume)
+
+
+## Event cooldowns use the mode's own clock and are held by the caller.
+func allow_sound(cooldowns: Dictionary, key: String, now: float, gap: float) -> bool:
+	if float(cooldowns.get(key, 0.0)) > now:
+		return false
+	cooldowns[key] = now + gap
+	return true
 
 
 func stop_loops() -> void:

@@ -137,12 +137,12 @@ func _ready() -> void:
 	await get_tree().create_timer(IntroCards.LEAVE_TIME + 0.2).timeout
 	check(not is_instance_valid(cards), "the cards are removed after fading out")
 	# Finish slow motion: slow on the line, back to full speed, briefly.
-	check(is_equal_approx(scene.finish_time_scale(0.0), scene.FINISH_SLOW_SCALE) and scene.FINISH_SLOW_SCALE < 0.5 and scene.FINISH_SLOW_SCALE > 0.1, "the finish starts in slow motion")
-	check(is_equal_approx(scene.finish_time_scale(scene.FINISH_SLOW_HOLD), scene.FINISH_SLOW_SCALE), "slow motion holds for a moment")
-	var mid_scale: float = scene.finish_time_scale(scene.FINISH_SLOW_HOLD + scene.FINISH_SLOW_EASE * 0.5)
-	check(mid_scale > scene.FINISH_SLOW_SCALE and mid_scale < 1.0, "time eases back")
-	check(is_equal_approx(scene.finish_time_scale(scene.FINISH_SLOW_HOLD + scene.FINISH_SLOW_EASE), 1.0) and scene.finish_time_scale(10.0) == 1.0, "full speed returns")
-	check(scene.FINISH_SLOW_HOLD + scene.FINISH_SLOW_EASE < 1.5, "slow motion is brief, well before the results")
+	check(is_equal_approx(FixedStep.finish_scale(0.0), FixedStep.FINISH_SLOW_SCALE) and FixedStep.FINISH_SLOW_SCALE < 0.5 and FixedStep.FINISH_SLOW_SCALE > 0.1, "the finish starts in slow motion")
+	check(is_equal_approx(FixedStep.finish_scale(FixedStep.FINISH_SLOW_HOLD), FixedStep.FINISH_SLOW_SCALE), "slow motion holds for a moment")
+	var mid_scale: float = FixedStep.finish_scale(FixedStep.FINISH_SLOW_HOLD + FixedStep.FINISH_SLOW_EASE * 0.5)
+	check(mid_scale > FixedStep.FINISH_SLOW_SCALE and mid_scale < 1.0, "time eases back")
+	check(is_equal_approx(FixedStep.finish_scale(FixedStep.FINISH_SLOW_HOLD + FixedStep.FINISH_SLOW_EASE), 1.0) and FixedStep.finish_scale(10.0) == 1.0, "full speed returns")
+	check(FixedStep.FINISH_SLOW_HOLD + FixedStep.FINISH_SLOW_EASE < 1.5, "slow motion is brief, well before the results")
 	var forward_track := RaceTrack.load_city("tirane")
 	check(Settings.reverse_lap and scene.track.tangent(0.0).dot(forward_track.tangent(0.0)) < -0.99, "reverse selection persists and applies to race")
 	scene.set_scenery_visible(false)
@@ -271,7 +271,7 @@ func _ready() -> void:
 	for i in 29:
 		scene._process(1.0 / 60.0)
 	var slow_time: float = scene.race.time - finish_time
-	check(slow_time > 0.5 * scene.FINISH_SLOW_SCALE * 0.8 and slow_time < 0.5 * scene.FINISH_SLOW_SCALE * 1.2, "the race runs in slow motion after the line (%.3f s in 0.5 s)" % slow_time)
+	check(slow_time > 0.5 * FixedStep.FINISH_SLOW_SCALE * 0.8 and slow_time < 0.5 * FixedStep.FINISH_SLOW_SCALE * 1.2, "the race runs in slow motion after the line (%.3f s in 0.5 s)" % slow_time)
 	check(scene.player.progress > finish_progress, "the car keeps travelling in slow motion")
 	for i in 150:
 		scene._process(1.0 / 60.0)
@@ -303,16 +303,16 @@ func _ready() -> void:
 	check(scene.paused and not scene.input.gas, "pause resets input")
 	check(not scene.hud.can_process() and not scene.input.can_process() and scene.pause_ui.can_process(), "combat HUD/input pause while pause controls stay interactive")
 	button(scene, "Kontrollet").pressed.emit()
-	check(scene._controls_ui.visible and not scene._pause_box.visible and get_tree().paused, "control configuration opens over the preserved paused race")
+	check(scene.pause_ui.controls_panel.visible and not scene.pause_ui.panel.visible and get_tree().paused, "control configuration opens over the preserved paused race")
 	var previous_input := Settings.input_config()
-	var control_settings: Node = scene._controls_ui.find_children("*", "OptionButton", true, false)[0].get_parent().get_parent()
+	var control_settings: Node = scene.pause_ui.controls_panel.find_children("*", "OptionButton", true, false)[0].get_parent().get_parent()
 	var accel: OptionButton = control_settings._choices.auto_accel.node
 	accel.item_selected.emit(1)
 	var hand: OptionButton = control_settings._choices.left_handed.node
 	hand.item_selected.emit(1)
 	check(Settings.auto_accel and Settings.left_handed and not scene.input.gas and not scene.player.ctrl.gas, "paused control changes cannot accelerate the car")
 	button(scene, "Kthehu te pauza").pressed.emit()
-	check(not scene._controls_ui.visible and scene._pause_box.visible and scene.paused, "returning from controls keeps the race paused")
+	check(not scene.pause_ui.controls_panel.visible and scene.pause_ui.panel.visible and scene.paused, "returning from controls keeps the race paused")
 	Settings.load_input_config(previous_input)
 	Settings.save()
 	scene.toggle_pause()

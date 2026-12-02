@@ -3,6 +3,7 @@ extends Node
 
 func _ready() -> void:
 	Quality.set_preset("low")
+	_check_wheel_cache_lifetime()
 	for row in Data.MODELS:
 		var spec: Dictionary = row.visual
 		if spec.get("legacy", false):
@@ -76,5 +77,29 @@ func _ready() -> void:
 	assert(rear.basis.is_equal_approx(Basis.IDENTITY), "rear calipers stay put")
 	assert(gepard.finish_driver.position.y < -0.2, "the driver sits low in the Gepard's cabin")
 	gepard.free()
-	print("VEHICLE RIGS: diagnostics, replacement GLB, dimensions, sockets, cosmetics, calipers and footprint passed")
+	print("VEHICLE RIGS: diagnostics, replacement GLB, dimensions, sockets, cosmetics, calipers, footprint and cache lifetime passed")
 	get_tree().quit()
+
+func _check_wheel_cache_lifetime() -> void:
+	var body := BoxMesh.new()
+	var wheel_mesh := ArrayMesh.new()
+	for part: int in 2:
+		wheel_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, body.surface_get_arrays(0))
+	var trim := StandardMaterial3D.new()
+	trim.resource_name = "trim"
+	wheel_mesh.surface_set_material(1, trim)
+	var car := CarVisual.new()
+	var first := MeshInstance3D.new()
+	var second := MeshInstance3D.new()
+	first.mesh = wheel_mesh
+	second.mesh = wheel_mesh
+	assert(not car._strip_caliper(first).is_empty() and not car._strip_caliper(second).is_empty())
+	assert(first.mesh == second.mesh and first.mesh.get_surface_count() == 1, "active wheels share the stripped mesh")
+	var source: WeakRef = weakref(wheel_mesh)
+	var processed: WeakRef = weakref(first.mesh)
+	wheel_mesh = null
+	first.free()
+	assert(source.get_ref() != null and processed.get_ref() != null, "the other wheel still owns both meshes")
+	second.free()
+	assert(source.get_ref() == null and processed.get_ref() == null, "closing the last wheel releases its cached geometry")
+	car.free()

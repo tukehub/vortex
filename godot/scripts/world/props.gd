@@ -121,8 +121,8 @@ func _lamp_mesh(tuned: bool) -> ArrayMesh:
 		LandmarkKit.box(st, Vector3(0, 7.98, TIRANA_LAMP_REACH), Vector3(0.49, 0.18, 0.83), steel)
 		LandmarkKit.box(st, Vector3(0, 0.25, 0), Vector3(0.29, 0.5, 0.29), steel)
 	else:
-		_box(st, Vector3(0, 4.0, 0), Vector3(0.14, 8.0, 0.14), Color(0.25, 0.26, 0.28))
-		_box(st, Vector3(0, 8.0, 1.2), Vector3(0.12, 0.12, 2.4), Color(0.25, 0.26, 0.28))
+		LandmarkKit.solid_box(st, Vector3(0, 4.0, 0), Vector3(0.14, 8.0, 0.14), Color(0.25, 0.26, 0.28))
+		LandmarkKit.solid_box(st, Vector3(0, 8.0, 1.2), Vector3(0.12, 0.12, 2.4), Color(0.25, 0.26, 0.28))
 	var pole_mat := StandardMaterial3D.new()
 	pole_mat.vertex_color_use_as_albedo = true
 	pole_mat.roughness = 0.5
@@ -134,7 +134,7 @@ func _lamp_mesh(tuned: bool) -> ArrayMesh:
 	if tuned:
 		LandmarkKit.box(st2, Vector3(0, 7.88, TIRANA_LAMP_REACH), Vector3(0.39, 0.045, 0.69), Color.WHITE)
 	else:
-		_box(st2, Vector3(0, 7.9, 2.3), Vector3(0.5, 0.22, 0.9), Color.WHITE)
+		LandmarkKit.solid_box(st2, Vector3(0, 7.9, 2.3), Vector3(0.5, 0.22, 0.9), Color.WHITE)
 	if lamp_emis == null:
 		lamp_emis = StandardMaterial3D.new()
 		lamp_emis.albedo_color = Color(0.9, 0.85, 0.7)
@@ -144,42 +144,6 @@ func _lamp_mesh(tuned: bool) -> ArrayMesh:
 	st2.set_material(lamp_emis)
 	st2.commit(mesh)
 	return mesh
-
-
-static func _box(st: SurfaceTool, c: Vector3, size: Vector3, col: Color) -> void:
-	var h := size * 0.5
-	var faces := [
-		[Vector3(0, 0, 1), [Vector3(-1, -1, 1), Vector3(1, -1, 1), Vector3(1, 1, 1), Vector3(-1, 1, 1)]],
-		[Vector3(0, 0, -1), [Vector3(1, -1, -1), Vector3(-1, -1, -1), Vector3(-1, 1, -1), Vector3(1, 1, -1)]],
-		[Vector3(1, 0, 0), [Vector3(1, -1, 1), Vector3(1, -1, -1), Vector3(1, 1, -1), Vector3(1, 1, 1)]],
-		[Vector3(-1, 0, 0), [Vector3(-1, -1, -1), Vector3(-1, -1, 1), Vector3(-1, 1, 1), Vector3(-1, 1, -1)]],
-		[Vector3(0, 1, 0), [Vector3(-1, 1, 1), Vector3(1, 1, 1), Vector3(1, 1, -1), Vector3(-1, 1, -1)]],
-		[Vector3(0, -1, 0), [Vector3(-1, -1, -1), Vector3(1, -1, -1), Vector3(1, -1, 1), Vector3(-1, -1, 1)]],
-	]
-	for f in faces:
-		var n: Vector3 = f[0]
-		var vs: Array = f[1]
-		var quad: Array[Vector3] = []
-		for v in vs:
-			quad.append(c + Vector3(v.x * h.x, v.y * h.y, v.z * h.z))
-		st.set_normal(n)
-		st.set_color(col)
-		st.add_vertex(quad[0])
-		st.set_normal(n)
-		st.set_color(col)
-		st.add_vertex(quad[1])
-		st.set_normal(n)
-		st.set_color(col)
-		st.add_vertex(quad[2])
-		st.set_normal(n)
-		st.set_color(col)
-		st.add_vertex(quad[0])
-		st.set_normal(n)
-		st.set_color(col)
-		st.add_vertex(quad[2])
-		st.set_normal(n)
-		st.set_color(col)
-		st.add_vertex(quad[3])
 
 
 ## True when (x, z) is on a joined road's tarmac, between the two passes.

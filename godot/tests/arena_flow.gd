@@ -159,7 +159,7 @@ func _ready() -> void:
 	scene.arena.wreck(rival)
 	scene._events()
 	scene.effects._process(0.0)
-	check(scene.effects._wreck_pool.any(func(unit: Dictionary) -> bool: return unit.active and unit.target == rival_visual), "a wreck burns on the wrecked car")
+	check(scene.effects._wrecks.slots.any(func(unit: WreckPool.Slot) -> bool: return unit.active and unit.target == rival_visual), "a wreck burns on the wrecked car")
 	for i in 20:
 		scene._process(1.0 / 60.0)
 	check(rival_visual.global_position.y > Arena.ground(rival.at()) + 0.3, "and the wreck is thrown up")

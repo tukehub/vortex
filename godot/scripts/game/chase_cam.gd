@@ -17,10 +17,6 @@ const LAG_RATE := 8.0            # sideways follow rate, 1/s
 const LAG_RATE_DRIFT := 20.0     # the same at full drift: the tail stays in frame
 const BUMPER_AHEAD := 2.1        # metres from the car's centre to its nose
 const BUMPER_HEIGHT := 0.62
-const KICK_SPRING := 150.0       # the kick swings back like a damped spring
-const KICK_DAMPING := 9.0
-const KICK_SPEED := 9.0          # m/s of camera travel per unit of kick
-const KICK_LIMIT := 1.5
 ## Looking into a bend: the aim swings toward the road LOOK_AHEAD metres on,
 ## by up to LOOK_INTO_TURN of the way, as the road ahead curves harder, so
 ## the apex comes into view before the car turns in.
@@ -35,8 +31,10 @@ var intro_t := 0.0
 var intro := false
 var view := View.CHASE
 var roll := 0.0                  # radians, positive leans into a right-hand bend
-var kick := Vector2.ZERO         # metres: x to the driver's right, y forward
-var _finish_car_position := Vector3.ZERO
+## Metres to the driver's right and forward.
+var kick: Vector2:
+	get:
+		return _kick.offset
 var _finish_tracking := false
 var _finish_t := 0.0
 var _finish_angle := 0.0
@@ -48,7 +46,7 @@ var _cam_hop := 0.0
 var _cam_psi := 0.0
 var _cam_slope := 0.0
 var _cam_back := CHASE_BACK
-var _kick_v := Vector2.ZERO
+var _kick := CameraKick.new()
 var _look_turn := 0.0
 
 
@@ -70,7 +68,7 @@ func start_intro() -> void:
 ## camera forward, as a sudden stop does.
 func add_kick(dir: Vector2, amount: float) -> void:
 	var along := dir.normalized() if dir.length_squared() > 0.0001 else Vector2(0.0, 1.0)
-	_kick_v = (_kick_v + along * amount * KICK_SPEED).limit_length(KICK_LIMIT * KICK_SPEED)
+	_kick.add(along, amount, 13.5)
 
 
 func first_person() -> bool:
@@ -79,8 +77,7 @@ func first_person() -> bool:
 
 func _advance_dynamics(c: CarState, dt: float) -> void:
 	# Semi-implicit spring: stable at any frame time the game renders at.
-	_kick_v += (-kick * KICK_SPRING - _kick_v * KICK_DAMPING) * dt
-	kick += _kick_v * dt
+	_kick.advance(dt)
 	var speed := clampf(absf(c.v) / 30.0, 0.0, 1.0)
 	var lean := (c.steer * ROLL_STEER + c.drift * signf(c.steer) * ROLL_DRIFT) * speed
 	roll = lerpf(roll, lean, 1.0 - exp(-dt * 6.0))
@@ -189,7 +186,6 @@ func follow_finish(c: CarState, dt: float, pose: Dictionary = {}) -> void:
 		_finish_radius = maxf(1.0, Vector2(offset.x, offset.z).length())
 		_finish_height = offset.y
 		_finish_tracking = true
-	_finish_car_position = p
 	_finish_t += dt
 	var t := clampf(_finish_t / 3.8, 0.0, 1.0)
 	var ease := t * t * (3.0 - 2.0 * t)

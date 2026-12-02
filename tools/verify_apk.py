@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import zipfile
 
 ap = argparse.ArgumentParser()
 ap.add_argument('apk')
@@ -23,4 +24,11 @@ if args.version_code is not None:
 manifest = subprocess.check_output([str(tools / 'aapt'), 'dump', 'xmltree', args.apk, 'AndroidManifest.xml'], text=True)
 assert re.search(r'android:screenOrientation.*\(type 0x10\)0xb', manifest), 'sensor landscape required'
 assert 'android.hardware.vulkan.version' in manifest, 'Vulkan capability declaration missing'
-print('Verified signed native arm64 APK: al.tukehub.rruga, sensor landscape, readable manifest')
+with zipfile.ZipFile(args.apk) as apk:
+    # Vlorë's default sunset uses this panorama. A missing import silently
+    # falls back to a procedural sky even though the desktop build looks right.
+    entries = apk.namelist()
+    assert 'assets/assets/hdri/sky_sunset.hdr.import' in entries, 'Vlorë sunset sky import missing'
+    assert any(name.startswith('assets/.godot/imported/sky_sunset.hdr-')
+               and name.endswith('.astc.ctex') for name in entries), 'Vlorë sunset panorama missing'
+print('Verified signed native arm64 APK: al.tukehub.rruga, sensor landscape, readable manifest and Vlorë sunset sky')

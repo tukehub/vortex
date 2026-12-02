@@ -1,5 +1,5 @@
 class_name Race
-extends RefCounted
+extends DrivingMode
 ## Race simulation: physics on the (s, d) track frame, collisions, power-ups,
 ## bot AI, laps and standings. Pure logic, no nodes. Port of src/03_sim.js.
 ## Events are dictionaries with key "t" consumed by the presentation layer.
@@ -19,7 +19,6 @@ const WALL_MAX_DRAG := 18.0
 const MEDIAN_DRAG := 9.0
 const MEDIAN_PUSH := 14.0
 const PickupDirector = preload("res://scripts/sim/pickup_director.gd")
-const CombatRules = preload("res://scripts/sim/combat_rules.gd")
 
 var track: RaceTrack
 var L := 0.0
@@ -353,6 +352,10 @@ func _order_still_sorted() -> bool:
 	return true
 
 
+func has_started() -> bool:
+	return started
+
+
 func leader() -> CarState:
 	for o in order:
 		if not o.finished:
@@ -422,19 +425,10 @@ func step(dt: float) -> void:
 			c.ctrl.back = false
 			c.ctrl.cycle = false
 			c.ctrl.select = 0
-		if c.ctrl.cycle:
-			c.ctrl.cycle = false
-			if c.slots.size() > 1:
-				c.slots.push_back(c.slots.pop_front())
-				emit({"t": "cycle", "car": c})
-		if c.ctrl.select > 0:
-			var k := c.ctrl.select
-			c.ctrl.select = 0
-			if k < c.slots.size():
-				var it = c.slots[k]
-				c.slots.remove_at(k)
-				c.slots.push_front(it)
-				emit({"t": "cycle", "car": c})
+		if c.ctrl.cycle and c.cycle_item():
+			emit({"t": "cycle", "car": c})
+		if c.ctrl.select > 0 and c.select_item():
+			emit({"t": "cycle", "car": c})
 		if c.ctrl.fire:
 			c.ctrl.fire = false
 			use_item(c, false)
@@ -449,9 +443,7 @@ func step(dt: float) -> void:
 	update_pickups(dt)
 	if profile:
 		t0 = _lap("pickups", t0)
-	RaceWeapons.update_projs(self, dt)
-	RaceWeapons.update_mines(self, dt)
-	RaceWeapons.update_domes(self, dt)
+	RaceWeapons.step(self, dt)
 	if profile:
 		t0 = _lap("weapons", t0)
 	# laps
@@ -992,7 +984,7 @@ func wreck(c: CarState, by: CarState, kind: String, dir := Vector2.ZERO) -> void
 func hit(o: CarState, by: CarState, kind: String, dmg: float, fx: Dictionary, dir := Vector2.ZERO) -> bool:
 	if o.finished or o.wreck_t > 0.0:
 		return false
-	if o.shield_t > 0.0 or o.invuln_t > 0.0:
+	if CombatRules.blocks_weapon(o):
 		emit({"t": "blocked", "car": o, "by": by, "kind": kind, "why": "shield" if o.shield_t > 0.0 else "respawn"})
 		return false
 	var recovering := o.recovery_t > 0.0
@@ -1013,12 +1005,10 @@ func hit(o: CarState, by: CarState, kind: String, dmg: float, fx: Dictionary, di
 		o.hop_v = maxf(o.hop_v, 7.0)
 	if not recovering and fx.has("slow"):
 		o.v *= fx.slow
-	if not recovering and fx.has("stun"):
-		o.stun_t = maxf(o.stun_t, fx.stun)
-	if not recovering and fx.has("hop"):
-		o.hop_v = maxf(o.hop_v, fx.hop)
-	if not recovering and fx.has("push"):
-		o.lat_v += fx.push
+	if not recovering:
+		CombatRules.apply_stun_and_hop(o, fx)
+		if fx.has("push"):
+			o.lat_v += fx.push
 	if by != null and by != o:
 		by.fans += FANS.get(kind, 0)
 		by.hits += 1
@@ -1120,7 +1110,7 @@ func pickup_slot(c: CarState, kind: String) -> int:
 
 
 func discard_item(c: CarState, item: Dictionary) -> bool:
-	if not CombatRules.phase_reason(self, c).is_empty():
+	if not CombatRules.phase_reason(started, c.finished, c).is_empty():
 		return false
 	for i in c.slots.size():
 		if is_same(item, c.slots[i]):
@@ -1226,11 +1216,6 @@ func update_pickups(dt: float) -> void:
 
 func update_projs(dt: float) -> void:
 	RaceWeapons.update_projs(self, dt)
-
-
-## The nearest eagle that hunts this bolt's owner and flies toward the bolt.
-func _eagle_to_intercept(bolt: Dictionary) -> Dictionary:
-	return RaceWeapons.eagle_to_intercept(self, bolt)
 
 
 # ---------------------------------------------------------------- AI

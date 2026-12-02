@@ -110,7 +110,7 @@ static func _avoid(race: Race, c: CarState, d_t: float, hs: float, hd: float, ra
 
 
 static func ai_weapons(race: Race, c: CarState) -> void:
-	if c.skill_charge >= 1.0 and c.nitro_t <= 0.1 and c.v > 18.0 and absf(race.track.curv(c.s + 40.0)) < 1.0 / 160.0 and Race.CombatRules.phase_reason(race, c).is_empty():
+	if c.skill_charge >= 1.0 and c.nitro_t <= 0.1 and c.v > 18.0 and absf(race.track.curv(c.s + 40.0)) < 1.0 / 160.0 and CombatRules.phase_reason(race.started, c.finished, c).is_empty():
 		race.use_skill_boost(c)
 	if c.slots.is_empty() or not race.started:
 		return

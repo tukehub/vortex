@@ -42,3 +42,35 @@ static func sample_into(out: Dictionary, previous: Dictionary, c: CarState, alph
 	# The frames agree where a car switches sides round an island.
 	out.via = c.via
 	return out
+
+
+## The square's cars (ArenaScene): position, heading, hop and wreck time.
+static func capture_world(c: ArenaCar) -> Dictionary:
+	return capture_world_into({}, c)
+
+
+static func capture_world_into(out: Dictionary, c: ArenaCar) -> Dictionary:
+	out.x = c.x
+	out.z = c.z
+	out.h = c.h
+	out.hop = c.hop
+	out.wreck_t = c.wreck_t
+	return out
+
+
+## Empty tells the caller to use the latest state before the first tick or
+## across an arena respawn.
+static func sample_world(before: Dictionary, c: ArenaCar, alpha: float) -> Dictionary:
+	return sample_world_into({}, before, c, alpha)
+
+
+static func sample_world_into(out: Dictionary, before: Dictionary, c: ArenaCar, alpha: float) -> Dictionary:
+	if before.is_empty() or (float(before.wreck_t) > 0.0 and c.wreck_t <= 0.0) \
+			or Vector2(float(before.x), float(before.z)).distance_to(c.at()) > 10.0:
+		out.clear()
+		return out
+	out.x = lerpf(float(before.x), c.x, alpha)
+	out.z = lerpf(float(before.z), c.z, alpha)
+	out.h = lerp_angle(float(before.h), c.h, alpha)
+	out.hop = lerpf(float(before.hop), c.hop, alpha)
+	return out
