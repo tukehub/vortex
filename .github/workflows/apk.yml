@@ -56,6 +56,8 @@ jobs:
           name: rruga-e-kombit-apk
           path: rruga-e-kombit.apk
       - name: Publish release
+        # Only main is released; a manual build of a branch is an artifact only.
+        if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
