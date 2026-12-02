@@ -142,14 +142,14 @@ func _ready() -> void:
 	bolt_d = bolt.d
 	race.update_projs(STEP)
 	race.update_projs(STEP)
-	check(bolt.d == bolt_d and race._eagle_to_intercept(bolt).is_empty(), "a bolt does not chase an eagle aimed at another car")
+	check(bolt.d == bolt_d and RaceWeapons.eagle_to_intercept(race, bolt).is_empty(), "a bolt does not chase an eagle aimed at another car")
 	# The owner's own eagle is never a target for their bolt.
 	race = duel()
 	player = race.player
 	var own := eagle(race, attacker(race), 70.0, 0.0)
 	own.owner = attacker(race)
 	own.target = attacker(race)
-	check(race._eagle_to_intercept({"kind": "bolt", "owner": attacker(race), "s": own.s + 30.0, "d": 0.0, "dir": -1.0}).is_empty(), "nobody intercepts their own eagle")
+	check(RaceWeapons.eagle_to_intercept(race, {"kind": "bolt", "owner": attacker(race), "s": own.s + 30.0, "d": 0.0, "dir": -1.0}).is_empty(), "nobody intercepts their own eagle")
 
 	# Bots defend themselves the same way.
 	var defended := 0

@@ -1,5 +1,5 @@
 class_name Race
-extends RefCounted
+extends DrivingMode
 ## Race simulation: physics on the (s, d) track frame, collisions, power-ups,
 ## bot AI, laps and standings. Pure logic, no nodes. Port of src/03_sim.js.
 ## Events are dictionaries with key "t" consumed by the presentation layer.
@@ -19,7 +19,6 @@ const WALL_MAX_DRAG := 18.0
 const MEDIAN_DRAG := 9.0
 const MEDIAN_PUSH := 14.0
 const PickupDirector = preload("res://scripts/sim/pickup_director.gd")
-const CombatRules = preload("res://scripts/sim/combat_rules.gd")
 
 var track: RaceTrack
 var L := 0.0
@@ -323,6 +322,10 @@ func compute_order() -> void:
 		c.place = np
 
 
+func has_started() -> bool:
+	return started
+
+
 func leader() -> CarState:
 	for o in order:
 		if not o.finished:
@@ -392,19 +395,10 @@ func step(dt: float) -> void:
 			c.ctrl.back = false
 			c.ctrl.cycle = false
 			c.ctrl.select = 0
-		if c.ctrl.cycle:
-			c.ctrl.cycle = false
-			if c.slots.size() > 1:
-				c.slots.push_back(c.slots.pop_front())
-				emit({"t": "cycle", "car": c})
-		if c.ctrl.select > 0:
-			var k := c.ctrl.select
-			c.ctrl.select = 0
-			if k < c.slots.size():
-				var it = c.slots[k]
-				c.slots.remove_at(k)
-				c.slots.push_front(it)
-				emit({"t": "cycle", "car": c})
+		if c.ctrl.cycle and c.cycle_item():
+			emit({"t": "cycle", "car": c})
+		if c.ctrl.select > 0 and c.select_item():
+			emit({"t": "cycle", "car": c})
 		if c.ctrl.fire:
 			c.ctrl.fire = false
 			use_item(c, false)
@@ -419,9 +413,7 @@ func step(dt: float) -> void:
 	update_pickups(dt)
 	if profile:
 		t0 = _lap("pickups", t0)
-	update_projs(dt)
-	update_mines(dt)
-	update_domes(dt)
+	RaceWeapons.step(self, dt)
 	if profile:
 		t0 = _lap("weapons", t0)
 	# laps
@@ -946,7 +938,7 @@ func wreck(c: CarState, by: CarState, kind: String, dir := Vector2.ZERO) -> void
 func hit(o: CarState, by: CarState, kind: String, dmg: float, fx: Dictionary, dir := Vector2.ZERO) -> bool:
 	if o.finished or o.wreck_t > 0.0:
 		return false
-	if o.shield_t > 0.0 or o.invuln_t > 0.0:
+	if CombatRules.blocks_weapon(o):
 		emit({"t": "blocked", "car": o, "by": by, "kind": kind, "why": "shield" if o.shield_t > 0.0 else "respawn"})
 		return false
 	var recovering := o.recovery_t > 0.0
@@ -967,12 +959,10 @@ func hit(o: CarState, by: CarState, kind: String, dmg: float, fx: Dictionary, di
 		o.hop_v = maxf(o.hop_v, 7.0)
 	if not recovering and fx.has("slow"):
 		o.v *= fx.slow
-	if not recovering and fx.has("stun"):
-		o.stun_t = maxf(o.stun_t, fx.stun)
-	if not recovering and fx.has("hop"):
-		o.hop_v = maxf(o.hop_v, fx.hop)
-	if not recovering and fx.has("push"):
-		o.lat_v += fx.push
+	if not recovering:
+		CombatRules.apply_stun_and_hop(o, fx)
+		if fx.has("push"):
+			o.lat_v += fx.push
 	if by != null and by != o:
 		by.fans += FANS.get(kind, 0)
 		by.hits += 1
@@ -1074,7 +1064,7 @@ func pickup_slot(c: CarState, kind: String) -> int:
 
 
 func discard_item(c: CarState, item: Dictionary) -> bool:
-	if not CombatRules.phase_reason(self, c).is_empty():
+	if not CombatRules.phase_reason(started, c.finished, c).is_empty():
 		return false
 	for i in c.slots.size():
 		if is_same(item, c.slots[i]):
@@ -1179,167 +1169,7 @@ func update_pickups(dt: float) -> void:
 
 
 func update_projs(dt: float) -> void:
-	var T := track
-	var i := projs.size() - 1
-	while i >= 0:
-		if i >= projs.size():
-			i = projs.size() - 1
-			continue
-		var p: Dictionary = projs[i]
-		var dead := false
-		p.life -= dt
-		var tgt: CarState = p.target
-		if tgt != null and (tgt.finished or tgt.wreck_t > 0.0):
-			tgt = null
-		if p.kind == "eagle":
-			if p.dir > 0.0:
-				var want: float = tgt.v + 45.0 if tgt != null else p.speed
-				p.speed += clampf(want - p.speed, -40.0 * dt, 70.0 * dt)
-				p.speed = maxf(p.speed, 45.0)
-			p.s = T.mod_s(p.s + p.dir * p.speed * dt)
-			if tgt != null:
-				var ds := T.wrap_s(tgt.s - p.s)
-				var rate := 24.0 if absf(ds) < 70.0 else 7.0
-				p.d += clampf(tgt.d - p.d, -rate * dt, rate * dt)
-		else:
-			p.s = T.mod_s(p.s + p.dir * p.speed * dt)
-			var best: CarState = null
-			var bd := 45.0
-			for o in cars:
-				if o == p.owner or o.finished or o.wreck_t > 0.0:
-					continue
-				var ds: float = T.wrap_s(o.s - p.s) * float(p.dir)
-				if ds > 0.0 and ds < bd and absf(o.d - p.d) < 6.0:
-					bd = ds
-					best = o
-			# Counterplay: a bolt fired at an eagle hunting its owner leans
-			# hard toward it; shooting it down is the defence against one.
-			var prey := _eagle_to_intercept(p)
-			if not prey.is_empty():
-				p.d += clampf(float(prey.d) - p.d, -INTERCEPT_STEER * dt, INTERCEPT_STEER * dt)
-			elif best != null:
-				p.d += clampf(best.d - p.d, -5.0 * dt, 5.0 * dt)
-		p.d = clampf(p.d, -hw + 1.0, hw - 1.0)
-		for o in cars:
-			if o == p.owner or o.finished or o.wreck_t > 0.0:
-				continue
-			if absf(T.wrap_s(o.s - p.s)) < 3.2 and absf(o.d - p.d) < 2.3:
-				# A shot arrives along its flight; the sideways part is where it struck.
-				var blow := Vector2(o.d - p.d, 3.2 * float(p.dir)).normalized()
-				if p.kind == "eagle":
-					hit(o, p.owner, "eagle", 34.0, {"spin": true}, blow)
-				else:
-					hit(o, p.owner, "bolt", 11.0, {"slow": 0.86, "push": (1.0 if o.d - p.d >= 0.0 else -1.0) * 3.0}, blow)
-				emit({"t": "boom", "kind": p.kind, "s": p.s, "d": p.d, "hit_car": o})
-				dead = true
-				break
-		if not dead:
-			for j in range(mines.size() - 1, -1, -1):
-				var m: Dictionary = mines[j]
-				if m.fly > 0.0:
-					continue
-				if absf(T.wrap_s(m.s - p.s)) < 2.6 and absf(m.d - p.d) < 2.6:
-					mines.remove_at(j)
-					emit({"t": "boom", "kind": "mine", "s": m.s, "d": m.d})
-					emit({"t": "boom", "kind": p.kind, "s": p.s, "d": p.d})
-					dead = true
-					break
-		if not dead:
-			for j in range(projs.size() - 1, -1, -1):
-				var q: Dictionary = projs[j]
-				# Dictionary == compares contents; identity is what is meant here.
-				if is_same(q, p) or q.dir == p.dir:
-					continue
-				if absf(T.wrap_s(q.s - p.s)) < 3.5 and absf(q.d - p.d) < 2.6:
-					emit({"t": "boom", "kind": q.kind, "s": q.s, "d": q.d})
-					emit({"t": "boom", "kind": p.kind, "s": p.s, "d": p.d})
-					for pair in [[p, q], [q, p]]:
-						var shot: Dictionary = pair[0]
-						var eagle: Dictionary = pair[1]
-						if shot.kind == "bolt" and eagle.kind == "eagle" and eagle.target == shot.owner and eagle.owner != shot.owner:
-							shot.owner.fans += FANS.intercept
-							emit({"t": "intercept", "car": shot.owner, "by": eagle.owner, "s": eagle.s, "d": eagle.d})
-					projs.remove_at(j)
-					if j < i:
-						i -= 1
-					dead = true
-					break
-		if not dead and p.life <= 0.0:
-			dead = true
-			emit({"t": "fizzle", "kind": p.kind, "s": p.s, "d": p.d})
-		if dead:
-			for k in range(projs.size() - 1, -1, -1):
-				if is_same(projs[k], p):
-					projs.remove_at(k)
-					break
-		i -= 1
-
-
-const INTERCEPT_STEER := 30.0   # m/s sideways: enough to cross a lane in time
-const INTERCEPT_RANGE := 90.0
-
-
-## The nearest eagle that hunts this bolt's owner and flies toward the bolt.
-func _eagle_to_intercept(bolt: Dictionary) -> Dictionary:
-	var found := {}
-	var nearest := INTERCEPT_RANGE
-	for q: Dictionary in projs:
-		if q.kind != "eagle" or q.target != bolt.owner or q.owner == bolt.owner or q.dir == bolt.dir:
-			continue
-		var ahead: float = track.wrap_s(float(q.s) - float(bolt.s)) * float(bolt.dir)
-		if ahead > -3.5 and ahead < nearest:
-			nearest = ahead
-			found = q
-	return found
-
-
-func update_mines(dt: float) -> void:
-	var T := track
-	for i in range(mines.size() - 1, -1, -1):
-		var m: Dictionary = mines[i]
-		if m.fly > 0.0:
-			m.fly -= dt
-			m.s = T.mod_s(m.s + m.vs * dt)
-			continue
-		m.life -= dt
-		m.arm -= dt
-		if m.life <= 0.0:
-			mines.remove_at(i)
-			continue
-		if m.arm > 0.0:
-			continue
-		for o in cars:
-			if (o == m.owner and time - m.born < 2.5) or o.finished or o.wreck_t > 0.0:
-				continue
-			if absf(T.wrap_s(o.s - m.s)) < 2.5 and absf(o.d - m.d) < 2.1:
-				hit(o, m.owner, "mine", 26.0, {"hop": 7.5, "slow": 0.5, "stun": 1.0}, Vector2(o.d - m.d, -2.5).normalized())
-				emit({"t": "boom", "kind": "mine", "s": m.s, "d": m.d, "hit_car": o})
-				mines.remove_at(i)
-				break
-	if mines.size() > 24:
-		mines.pop_front()
-
-
-func update_domes(dt: float) -> void:
-	var T := track
-	for i in range(domes.size() - 1, -1, -1):
-		var dm: Dictionary = domes[i]
-		if dm.warn > 0.0:
-			dm.warn -= dt
-			continue
-		dm.life -= dt
-		if dm.life <= 0.0:
-			domes.remove_at(i)
-			continue
-		for o in cars:
-			if dm.hit_set.has(o.id) or o.finished or o.wreck_t > 0.0:
-				continue
-			var ds: float = T.wrap_s(o.s - dm.s)
-			var dd: float = o.d - dm.d
-			if ds * ds + dd * dd < dm.r * dm.r:
-				dm.hit_set[o.id] = true
-				hit(o, dm.owner, "shock", 20.0, {"stun": 2.2, "slow": 0.6}, Vector2(dd, ds).normalized())
-				emit({"t": "zap", "dome": dm, "car": o})
+	RaceWeapons.update_projs(self, dt)
 
 
 # ---------------------------------------------------------------- AI
@@ -1426,7 +1256,7 @@ func _avoid(c: CarState, d_t: float, hs: float, hd: float, rad: float) -> float:
 
 
 func ai_weapons(c: CarState) -> void:
-	if c.skill_charge >= 1.0 and c.nitro_t <= 0.1 and c.v > 18.0 and absf(track.curv(c.s + 40.0)) < 1.0 / 160.0 and CombatRules.phase_reason(self, c).is_empty():
+	if c.skill_charge >= 1.0 and c.nitro_t <= 0.1 and c.v > 18.0 and absf(track.curv(c.s + 40.0)) < 1.0 / 160.0 and CombatRules.phase_reason(started, c.finished, c).is_empty():
 		use_skill_boost(c)
 	if c.slots.is_empty() or not started:
 		return

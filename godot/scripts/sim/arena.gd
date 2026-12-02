@@ -1,5 +1,5 @@
 class_name Arena
-extends RefCounted
+extends DrivingMode
 ## Points mode: free driving in a walled oval bowl, no track. Ram the others for
 ## points; quick hits in a row build a multiplier; a wreck pays a bonus. The
 ## highest score when the clock runs out wins. Node-free and deterministic,
@@ -133,7 +133,6 @@ func state_hash() -> int:
 		StateHash.write(buf, str(c.def.get("id", "")))
 	for c in order:
 		buf.put_64(c.id)
-	pass
 	return StateHash.digest(buf)
 
 
@@ -160,6 +159,10 @@ func compute_order() -> void:
 
 func car_by_id(id: int) -> ArenaCar:
 	return cars[id] if id >= 0 and id < cars.size() else null
+
+
+func has_started() -> bool:
+	return started
 
 
 func leader() -> ArenaCar:
@@ -224,19 +227,10 @@ func step(dt: float) -> void:
 	if Race.profile:
 		t0 = Race._lap("walls", t0)
 	for c in cars:
-		if c.ctrl.cycle:
-			c.ctrl.cycle = false
-			if c.slots.size() > 1:
-				c.slots.push_back(c.slots.pop_front())
-				emit({"t": "cycle", "car": c})
-		if c.ctrl.select > 0:
-			var k := c.ctrl.select
-			c.ctrl.select = 0
-			if k < c.slots.size():
-				var item = c.slots[k]
-				c.slots.remove_at(k)
-				c.slots.push_front(item)
-				emit({"t": "cycle", "car": c})
+		if c.ctrl.cycle and c.cycle_item():
+			emit({"t": "cycle", "car": c})
+		if c.ctrl.select > 0 and c.select_item():
+			emit({"t": "cycle", "car": c})
 		if not c.ctrl.discard.is_empty():
 			var held := c.slots.find(c.ctrl.discard)
 			c.ctrl.discard = {}
@@ -375,8 +369,9 @@ func collide(impulses: bool) -> void:
 			var normal := Vector2.ZERO
 			var point := Vector2.ZERO
 			var reach := ArenaCar.BODY_RADIUS * 2.0
+			var other_circles := b.circles()
 			for p: Vector2 in a.circles():
-				for q: Vector2 in b.circles():
+				for q: Vector2 in other_circles:
 					var between := q - p
 					var distance := between.length()
 					if reach - distance > best:
@@ -618,37 +613,21 @@ func has_back(kind: String) -> bool:
 ## The same answer shape as Race.item_status, so the touch controls and the
 ## HUD can ask either mode.
 func item_status(c: CarState, backward := false, kind := "") -> Dictionary:
-	var why := ""
+	var why := CombatRules.phase_reason(started, over, c)
 	if kind.is_empty():
 		kind = c.slot_type()
-	if not started:
-		why = "not_started"
-	elif over:
-		why = "finished"
-	elif c.wreck_t > 0.0:
-		why = "wreck"
-	elif c.spin_t > 0.0:
-		why = "spin"
-	elif kind.is_empty():
-		why = "empty"
-	elif backward and not has_back(kind):
-		why = "direction"
-	elif kind == "repair" and c.health >= c.max_hp * 0.97:
-		why = "full"
-	elif kind == "shield" and c.shield_t > 0.1:
-		why = "shield_active"
-	elif kind == "nitro" and c.nitro_t > 0.1:
-		why = "nitro_active"
-	elif kind == "ram" and (c as ArenaCar).ram_t > 0.1:
-		why = "nitro_active"
-	elif kind == "shock" and leader() == c:
-		why = "first"
+	if why.is_empty():
+		if kind.is_empty():
+			why = "empty"
+		elif backward and not has_back(kind):
+			why = "direction"
+		elif kind == "ram" and (c as ArenaCar).ram_t > 0.1:
+			why = "nitro_active"
+		elif kind == "shock" and leader() == c:
+			why = "first"
+		else:
+			why = CombatRules.utility_reason(c, kind)
 	return {"ready": why.is_empty(), "reason": why, "target": null, "kind": kind, "back": backward}
-
-
-## The drift boost belongs to the races; there is none on the square.
-func boost_status(_c: CarState) -> String:
-	return "charge"
 
 
 func use_item(c: ArenaCar, back := false) -> void:
@@ -744,7 +723,7 @@ func _shoot(c: ArenaCar, kind: String, offset: Vector2, velocity: Vector2, targe
 func hit(o: ArenaCar, by: ArenaCar, kind: String, dmg: float, fx: Dictionary) -> bool:
 	if o.wreck_t > 0.0:
 		return false
-	if o.shield_t > 0.0 or o.invuln_t > 0.0:
+	if CombatRules.blocks_weapon(o):
 		emit({"t": "blocked", "car": o, "by": by, "kind": kind, "x": o.x, "z": o.z})
 		return false
 	if fx.get("spin", false):
@@ -756,13 +735,11 @@ func hit(o: ArenaCar, by: ArenaCar, kind: String, dmg: float, fx: Dictionary) ->
 	if fx.has("slow"):
 		o.vx *= float(fx.slow)
 		o.vz *= float(fx.slow)
-	if fx.has("stun"):
-		o.stun_t = maxf(o.stun_t, float(fx.stun))
-	if fx.has("hop"):
-		o.hop_v = maxf(o.hop_v, float(fx.hop))
+	CombatRules.apply_stun_and_hop(o, fx)
 	if fx.has("push"):
-		o.vx += (fx.push as Vector2).x
-		o.vz += (fx.push as Vector2).y
+		var push: Vector2 = fx.push
+		o.vx += push.x
+		o.vz += push.y
 	var points := 0
 	if by != null and by != o and not over:
 		points = award(by, o, int(WEAPON_POINTS.get(kind, 10)))
@@ -863,13 +840,12 @@ func update_mines(dt: float) -> void:
 func update_domes(dt: float) -> void:
 	for i in range(domes.size() - 1, -1, -1):
 		var dm: Dictionary = domes[i]
-		if float(dm.warn) > 0.0:
-			dm.warn = float(dm.warn) - dt
-			continue
-		dm.life = float(dm.life) - dt
-		if float(dm.life) <= 0.0:
-			domes.remove_at(i)
-			continue
+		match CombatRules.tick_dome(dm, dt):
+			CombatRules.DomePhase.WARNING:
+				continue
+			CombatRules.DomePhase.EXPIRED:
+				domes.remove_at(i)
+				continue
 		for o in cars:
 			if dm.hit.has(o.id) or o.wreck_t > 0.0:
 				continue

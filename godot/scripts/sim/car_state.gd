@@ -142,3 +142,23 @@ func slot_type(i := 0) -> String:
 	if i < slots.size():
 		return slots[i].type
 	return ""
+
+
+## Consume the requested inventory action, returning whether the active
+## slot changed. The caller emits the event in its own tick order.
+func cycle_item() -> bool:
+	ctrl.cycle = false
+	if slots.size() < 2:
+		return false
+	slots.push_back(slots.pop_front())
+	return true
+
+
+func select_item() -> bool:
+	var index := ctrl.select
+	ctrl.select = 0
+	if index >= slots.size():
+		return false
+	var item: Dictionary = slots.pop_at(index)
+	slots.push_front(item)
+	return true

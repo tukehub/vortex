@@ -4,12 +4,10 @@ extends Node3D
 ## drives car visuals, camera, HUD, audio, pause and the finish hand-off.
 ## States: intro -> countdown -> race -> finish -> results.
 
-const DT := 1.0 / 60.0
-const MAX_CATCHUP_STEPS := 3
+const DT := FixedStep.DT
 const RenderPose = preload("res://scripts/game/render_pose.gd")
 const CombatFeedback = preload("res://scripts/ui/combat_feedback.gd")
 const RouteGuide = preload("res://scripts/sim/route_guide.gd")
-const RouteSigns = preload("res://scripts/world/route_signs.gd")
 const SpeedFeedback = preload("res://scripts/game/speed_feedback.gd")
 var speed_feedback: SpeedFeedback
 
@@ -49,9 +47,7 @@ var _weather_step := 0
 var _light_clock := 0.0
 var _env_pushed := Vector2(-1.0, -1.0)
 var pickups: PickupVisual
-var pause_ui: Control
-var _pause_box: Control
-var _controls_ui: Control
+var pause_ui: PauseMenu
 var _ui_layer: CanvasLayer
 var intro_cards: IntroCards
 var tutorial_prompt: TutorialPrompt
@@ -60,15 +56,10 @@ var tutorial_steps: Array = []
 var _tutorial_next := 0
 const TUTORIAL_GAP := 70.0     # metres between two instructions
 const TUTORIAL_LATE := 60.0    # the most an instruction may be put off
-# Crossing the line: the race runs at FINISH_SLOW_SCALE for FINISH_SLOW_HOLD
-# seconds, then eases back to full speed over FINISH_SLOW_EASE.
-const FINISH_SLOW_SCALE := 0.3
-const FINISH_SLOW_HOLD := 0.7
-const FINISH_SLOW_EASE := 0.5
-
 var state := "intro"
 var acc := 0.0
 var dropped_sim_time := 0.0
+var _step_clock := FixedStep.new()
 var _previous_poses: Array[Dictionary] = []
 ## Every car's pose between the last two steps, sampled once a frame and
 ## shared by the camera, the car visuals and the mirror view (frame_poses()).
@@ -83,7 +74,7 @@ var fin_t := 0.0
 var finish_speed_limit := 0.0
 var last500 := false
 var paused := false
-var _snd_t := {}
+var _sound_cooldowns := {}
 var _seen_tip := false
 var _tilt_missing_t := 0.0
 ## Key in Settings.seen_pws for the one-time "hold to drop" tip.
@@ -145,10 +136,10 @@ func _ready() -> void:
 		set_process_unhandled_input(false)
 	var t0 := Time.get_ticks_usec()
 	_load_t = t0
-	await _build_world()
+	await RaceWorld.build(self)
 	_build_race()
 	_mark("race")
-	await _stage(0.97)
+	await WorldBuild.stage(self, staged, 0.97)
 	_load_t = Time.get_ticks_usec()
 	_build_ui()
 	_mark("ui")
@@ -163,14 +154,6 @@ func _ready() -> void:
 	is_built = true
 	_begin()
 	built.emit()
-
-
-## A staged build's step: report how far it got and let a frame draw.
-func _stage(progress: float) -> void:
-	if not staged:
-		return
-	Game.report_build(progress)
-	await get_tree().process_frame
 
 
 func _apply_render_budget() -> void:
@@ -206,7 +189,7 @@ func restart() -> void:
 	_previous_poses.clear()
 	for node: Node in [pickups, effects, cam, views, speed_feedback, _ui_layer]:
 		node.queue_free()
-	_snd_t.clear()
+	_sound_cooldowns.clear()
 	acc = 0.0
 	dropped_sim_time = 0.0
 	cd_t = 0.0
@@ -226,211 +209,6 @@ func restart() -> void:
 	_build_race()
 	_build_ui()
 	_begin()
-
-
-func _build_world() -> void:
-	var splat: Texture2D = load("res://assets/cities/%s/splat.png" % city_id)
-	terrain = Terrain.new()
-	add_child(terrain)
-	terrain.load_city(city_id, splat)
-	_mark("terrain")
-	sea = Sea.new()
-	if sea.build(terrain, city_id == "vlore"):
-		add_child(sea)
-	else:
-		sea.free()
-		sea = null
-	_mark("sea")
-	await _stage(0.12)
-	_load_t = Time.get_ticks_usec()
-	var reverse := bool(Game.race_setting("reverse"))
-	track = RaceTrack.load_city(city_id, reverse)
-	route_guide = RouteGuide.new(track)
-	var tj: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://assets/cities/%s/track.json" % city_id))
-	sky = SkyEnv.new()
-	sky.city_id = city_id
-	add_child(sky)
-	if city_id == "tirane":
-		sky.rain.set_tirana_profile(track.half_w)
-	sky.apply(env_id)
-	_mark("track_sky")
-	road = RoadMesh.new()
-	add_child(road)
-	var boulevard_data := VloreBoulevard.load_data(city_id)
-	if not boulevard_data.is_empty():
-		road.street = VloreBoulevard.street_samples(track, boulevard_data)
-	road.build(track, float(tj.get("hw", track.half_w)), sky.wet, terrain.base_height_at, reverse)
-	road.set_layout(int(tj.get("lanes", 4)), bool(tj.get("one_way", false)))
-	road.add_island_aprons(track)
-	_mark("road")
-	await _stage(0.3)
-	_load_t = Time.get_ticks_usec()
-	if tj.has("tunnel"):
-		var tunnel := preload("res://scripts/world/vlore_tunnel.gd").new()
-		tunnel.name = "UjiIFtohteTunnel"
-		road.add_child(tunnel)
-		tunnel.build(track, tj.tunnel, reverse, terrain)
-	if tj.has("median"):
-		var median := _road_section(tj.median, reverse)
-		road.add_paved_median(track, median.x, median.y)
-	if tj.has("stone_street"):
-		var section := _road_section(tj.stone_street, reverse)
-		var street := preload("res://scripts/world/muradie_street.gd").new()
-		street.name = "MuradieStreet"
-		road.add_child(street)
-		street.build(track, section.x, section.y)
-		road.surface_mat.set_shader_parameter("stone_section", section)
-	elif tj.has("setts"):
-		# Gjirokastër's old town: grey limestone setts, no Muradie frontages.
-		road.surface_mat.set_shader_parameter("stone_section", _road_section(tj.setts, reverse))
-		road.surface_mat.set_shader_parameter("stone_tint", Vector3(0.25, 0.25, 0.245))
-	if city_id == "vlore":
-		# Start and finish share the line before Sheshi i Flamurit: a gantry over it.
-		var gantry := StartGantry.new()
-		road.add_child(gantry)
-		gantry.build(track)
-	var route_signs := RouteSigns.new()
-	route_signs.name = "RouteSigns"
-	road.add_child(route_signs)
-	route_signs.build(track, route_guide, terrain.base_height_at, tj.get("views", []))
-	RaceReflections.hide_detail(route_signs.posts)
-	_mark("road_features")
-	await _stage(0.38)
-	_load_t = Time.get_ticks_usec()
-	buildings = Buildings.new()
-	var side_path := "res://assets/cities/%s/roads.glb" % city_id
-	if Quality.preset != "low" and ResourceLoader.exists(side_path):
-		var side_scene: PackedScene = load(side_path)
-		side_roads = side_scene.instantiate()
-		add_child(side_roads)
-		for node in side_roads.find_children("*", "MeshInstance3D", true, false):
-			var ribbon := node as MeshInstance3D
-			ribbon.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			ribbon.visibility_range_end = 750.0
-			ribbon.visibility_range_end_margin = 75.0
-	_mark("side_roads")
-	await _stage(0.45)
-	_load_t = Time.get_ticks_usec()
-	var bld := buildings
-	add_child(bld)
-	bld.load_city(city_id)
-	bld.set_env(sky.night, sky.wet)
-	_mark("buildings")
-	await _stage(0.56)
-	_load_t = Time.get_ticks_usec()
-	if FileAccess.file_exists(CityRiver.path_for(city_id)):
-		river = CityRiver.new()
-		add_child(river)
-		river.build(city_id, terrain, track)
-		river.set_env(sky.wet, sky.night)
-	_mark("river")
-	await _stage(0.63)
-	_load_t = Time.get_ticks_usec()
-	if FileAccess.file_exists(OldQuarter.path_for(city_id)):
-		quarters = OldQuarter.new()
-		add_child(quarters)
-		quarters.build(city_id, terrain)
-		quarters.set_night(sky.night)
-	_mark("old_quarters")
-	await _stage(0.74)
-	_load_t = Time.get_ticks_usec()
-	if FileAccess.file_exists(VloreInfill.path_for(city_id)):
-		infill = VloreInfill.new()
-		add_child(infill)
-		infill.build(city_id, terrain)
-		infill.set_env(sky.night, sky.wet)
-	if not boulevard_data.is_empty():
-		boulevard = VloreBoulevard.new()
-		add_child(boulevard)
-		boulevard.build(track, boulevard_data, road.street, terrain)
-	_mark("infill_boulevard")
-	await _stage(0.78)
-	_load_t = Time.get_ticks_usec()
-	props = Props.new()
-	add_child(props)
-	props.load_city(city_id, terrain, track, reverse)
-	props.set_night(sky.night)
-	road.set_crossings(track, props.road_marks.get("crossings", []), true)
-	_mark("props_landmarks")
-	await _stage(0.9)
-	_load_t = Time.get_ticks_usec()
-	reflections = RaceReflections.new()
-	reflections.name = "Reflections"
-	add_child(reflections)
-	reflections.build_landmarks(track, props.landmarks)
-	_build_sea_rocks()
-	if props.street != null:
-		RaceReflections.hide_detail(props.street)
-	pine_forest = get_node_or_null("PineForest") as Node3D
-	_setup_pines()
-	_mark("reflections_rocks")
-	terrain.set_env(sky.wet, 0.0, sky.night)
-	if sea != null:
-		sea.set_env(sky.wet, sky.night)
-	road.set_wet(sky.wet)
-
-
-## Rock armour on the shore beside the race road, where a city's landmarks
-## name a seafront (SeaRocks.ANCHORS).
-func _build_sea_rocks() -> void:
-	if sea == null or not terrain.has_water:
-		return
-	var anchors := []
-	for anchor: Dictionary in props.landmarks:
-		if SeaRocks.ANCHORS.has(anchor.get("id", "")):
-			anchors.append({"x": anchor.x, "z": anchor.z, "yaw": anchor.yaw, "radius": SeaRocks.ANCHORS[anchor.id]})
-	if anchors.is_empty():
-		return
-	sea_rocks = SeaRocks.new()
-	sea_rocks.name = "SeaRocks"
-	add_child(sea_rocks)
-	sea_rocks.build(terrain, track, anchors)
-	RaceReflections.hide_detail(sea_rocks)
-
-
-func _road_section(endpoints: Array, reverse: bool) -> Vector2:
-	var entry: Array = endpoints[1 if reverse else 0]
-	var exit: Array = endpoints[0 if reverse else 1]
-	var start := track.locate_xz(entry[0], entry[1]).x
-	var length := track.mod_s(track.locate_xz(exit[0], exit[1]).x - start)
-	return Vector2(start, length)
-
-
-func _setup_pines() -> void:
-	# Replace a sparse selection of the existing mapped Tirana trees, instead of
-	# scattering trees randomly over the road, buildings, or other cities.
-	if city_id != "tirane" or props.vegetation == null or pine_forest == null or not pine_forest.has_method("build_forest"):
-		return
-	var limit := 8 if Quality.preset == "low" else (24 if Quality.preset == "medium" else 32)
-	var candidates := {}
-	for id in props.vegetation.entries.size():
-		var world: Transform3D = props.vegetation.entries[id].world
-		var p := world.origin
-		var idx := track.nearest(p.x, p.z, 60.0)
-		if idx < 0:
-			continue
-		var distance := Vector2(track.X[idx] - p.x, track.Z[idx] - p.z).length()
-		if distance < track.half_w + 15.0 or distance > 55.0:
-			continue
-		var near_landmark := false
-		for anchor in props.landmarks:
-			if Vector2(float(anchor.x) - p.x, float(anchor.z) - p.z).length_squared() < 65.0 * 65.0:
-				near_landmark = true
-				break
-		if near_landmark:
-			continue
-		var bucket := mini(limit - 1, int(float(idx) / float(track.M) * limit))
-		var score := absf(distance - 38.0)
-		if not candidates.has(bucket) or score < float(candidates[bucket].score):
-			candidates[bucket] = {"id": id, "score": score}
-	var transforms: Array[Transform3D] = []
-	var buckets := candidates.keys()
-	buckets.sort()
-	for bucket in buckets:
-		var id: int = candidates[bucket].id
-		props.vegetation.exclude(id)
-		transforms.append(props.vegetation.entries[id].world)
-	pine_forest.call("build_forest", transforms)
 
 
 func _build_race() -> void:
@@ -475,16 +253,14 @@ func _build_race() -> void:
 ## Car visuals, pickups and effects for the race just built.
 func _build_race_visuals() -> void:
 	for c in race.cars:
-		var cv := CarVisual.new()
-		add_child(cv)
-		cv.setup(c.def, (Color.html(c.def.color) if c.is_player else c.color), c == player, Game.cosmetics() if c == player else {})
+		var cv := CarVisual.spawn(self, c, c == player)
 		cv.set_night(sky.night)
-		CarVisual.set_wet(sky.wet)
 		cv.apply_state(c, track, DT)
 		if c != player:
 			RaceReflections.hide_from_probes(cv)
 		cars.append(cv)
 		_previous_poses.append(RenderPose.capture(c))
+	CarVisual.set_wet(sky.wet)
 	pickups = PickupVisual.new()
 	add_child(pickups)
 	pickups.setup(race, track)
@@ -541,89 +317,27 @@ func _build_ui() -> void:
 
 
 func _build_pause(layer: CanvasLayer) -> void:
-	pause_ui = Control.new()
-	pause_ui.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	pause_ui.theme = UiTheme.theme()
-	pause_ui.visible = false
-	pause_ui.process_mode = Node.PROCESS_MODE_ALWAYS
-	layer.add_child(pause_ui)
-	pause_ui.add_child(UiTheme.shade(0.7))
-	var safe := UiTheme.safe_area(pause_ui)
-	var box := UiTheme.panel(22)
-	_pause_box = box
-	box.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	box.offset_left = -220
-	box.offset_right = 220
-	box.offset_top = -290
-	box.offset_bottom = 290
-	safe.add_child(box)
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 12)
-	v.alignment = BoxContainer.ALIGNMENT_CENTER
-	box.add_child(v)
-	v.add_child(UiTheme.headline(Data.t("pause.title"), 64))
-	v.add_child(UiTheme.spacer(6))
-	var b_resume := UiTheme.button(Data.t("pause.resume"), UiTheme.CYAN.darkened(0.4))
-	b_resume.pressed.connect(func(): Sfx.ui_click(); toggle_pause())
-	v.add_child(b_resume)
-	var b_controls := UiTheme.button(Data.t("controls.title"))
-	b_controls.pressed.connect(func():
-		_pause_box.hide()
-		_controls_ui.show()
-		Sfx.ui_click())
-	v.add_child(b_controls)
-	var b_compare := UiTheme.button(Data.t("pause.hide_scenery"))
-	b_compare.pressed.connect(func():
+	pause_ui = PauseMenu.new()
+	pause_ui.setup(layer, Vector2(220, 290), toggle_pause, 6)
+	var controls := UiTheme.button(Data.t("controls.title"))
+	controls.pressed.connect(pause_ui.open_control_settings)
+	pause_ui.add_offline_action(controls)
+	var compare := UiTheme.button(Data.t("pause.hide_scenery"))
+	compare.pressed.connect(func() -> void:
 		set_scenery_visible(not scenery_visible)
-		b_compare.text = Data.t("pause.hide_scenery") if scenery_visible else Data.t("pause.show_scenery")
+		compare.text = Data.t("pause.hide_scenery") if scenery_visible else Data.t("pause.show_scenery")
 		Sfx.ui_click())
-	v.add_child(b_compare)
+	pause_ui.add_offline_action(compare)
 	# The mirror switch, moved off the race screen.
 	views.mirror_button.custom_minimum_size.y = 0
-	v.add_child(views.mirror_button)
-	var b_restart := UiTheme.button(Data.t("pause.restart"))
-	b_restart.pressed.connect(func(): Sfx.ui_click(); restart())
-	v.add_child(b_restart)
-	var b_quit := UiTheme.button(Data.t("pause.quit"))
-	b_quit.pressed.connect(func(): Sfx.ui_back(); get_tree().paused = false; Sfx.stop_loops(); Game.goto("menu"))
-	v.add_child(b_quit)
-	_build_control_settings(safe)
-
-
-func _build_control_settings(parent: Control) -> void:
-	_controls_ui = UiTheme.panel(22)
-	_controls_ui.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_controls_ui.offset_left = 40
-	_controls_ui.offset_right = -40
-	_controls_ui.offset_top = 20
-	_controls_ui.offset_bottom = -20
-	parent.add_child(_controls_ui)
-	var margins := MarginContainer.new()
-	for side in ["left", "right", "top", "bottom"]:
-		margins.add_theme_constant_override("margin_" + side, 16)
-	_controls_ui.add_child(margins)
-	var column := VBoxContainer.new()
-	column.add_theme_constant_override("separation", 12)
-	margins.add_child(column)
-	column.add_child(UiTheme.headline(Data.t("controls.title"), 40, UiTheme.TEXT, HORIZONTAL_ALIGNMENT_LEFT))
-	var scroll := ScrollContainer.new()
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	column.add_child(scroll)
-	var settings_panel := preload("res://scripts/ui/control_settings.gd").new()
-	settings_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.add_child(settings_panel)
-	var back_button := UiTheme.button(Data.t("pause.back"))
-	back_button.pressed.connect(_close_control_settings)
-	column.add_child(back_button)
-	_controls_ui.hide()
-
-
-func _close_control_settings() -> void:
-	Settings.save()
-	_controls_ui.hide()
-	_pause_box.show()
-	Sfx.ui_back()
+	pause_ui.add_offline_action(views.mirror_button)
+	var restart_button := UiTheme.button(Data.t("pause.restart"))
+	restart_button.pressed.connect(func() -> void:
+		Sfx.ui_click()
+		restart())
+	pause_ui.add_offline_action(restart_button)
+	pause_ui.add_quit()
+	pause_ui.add_control_settings()
 
 
 func set_scenery_visible(enabled: bool) -> void:
@@ -654,8 +368,7 @@ func toggle_pause() -> void:
 	input.reset_controls()
 	_clear_pending_actions()
 	input.visible = not paused
-	_controls_ui.hide()
-	_pause_box.show()
+	pause_ui.show_main()
 	if paused:
 		Sfx.stop_loops()
 		speed_feedback.update(player, false, 0.0)
@@ -686,22 +399,11 @@ func _notification(what: int) -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_cancel"):
-		if paused and _controls_ui.visible:
-			_close_control_settings()
+		if paused and pause_ui.controls_panel.visible:
+			pause_ui.close_control_settings()
 		else:
 			toggle_pause()
 		get_viewport().set_input_as_handled()
-
-
-static func _timing_plan(accumulator: float, elapsed: float) -> Dictionary:
-	# At most three 60 Hz ticks run per rendered frame, so 20 FPS and above stay
-	# in real time. A longer stall sheds (and tracks) the excess whole ticks: the
-	# race slows for that frame instead of the car jumping many ticks at once.
-	# The sub-tick remainder is kept so render interpolation stays continuous.
-	var total := maxf(0.0, accumulator) + maxf(0.0, elapsed)
-	var whole := int(floor((total + 0.000000001) / DT))
-	var steps := mini(MAX_CATCHUP_STEPS, whole)
-	return {"steps": steps, "debt": maxf(0.0, total - whole * DT), "dropped": (whole - steps) * DT}
 
 
 ## The tutorial's instructions, placed along the lap: steering and pedals at
@@ -781,11 +483,6 @@ func skip_tutorial() -> void:
 
 
 ## How fast the race runs `since_finish` seconds after the player's finish.
-static func finish_time_scale(since_finish: float) -> float:
-	var back := clampf((since_finish - FINISH_SLOW_HOLD) / FINISH_SLOW_EASE, 0.0, 1.0)
-	return lerpf(FINISH_SLOW_SCALE, 1.0, back * back * (3.0 - 2.0 * back))
-
-
 ## The cars' interpolated poses for this frame, sampled the first time they
 ## are asked for (after this frame's simulation steps) and reused after.
 ## Anything that steps the race afterwards in the same frame must clear
@@ -856,17 +553,17 @@ func _process(dt: float) -> void:
 					acc = 0.0
 					if not Settings.touch_steer and not input.tilt_ok and not input.is_desktop():
 						_recover_missing_tilt(1.0)
-				_engine_audio(0.12 + (0.25 if input.gas else 0.0), input.gas, true, 0.0, dt)
+				_engine_audio(0.12 + (0.25 if input.gas else 0.0), input.gas, true, 0.0)
 				cam.follow(player, dt)
 			"race", "finish":
 				if state == "race":
 					input.apply(player)
 				if state == "finish":
-					elapsed *= finish_time_scale(fin_t)
-				var plan := _timing_plan(acc, elapsed)
-				acc = float(plan.debt)
-				dropped_sim_time += float(plan.dropped)
-				for n in int(plan.steps):
+					elapsed *= FixedStep.finish_scale(fin_t)
+				var steps := _step_clock.race_ticks(acc, elapsed)
+				acc = _step_clock.debt
+				dropped_sim_time += _step_clock.dropped
+				for n in steps:
 					for i in race.cars.size():
 						_previous_poses[i] = RenderPose.capture(race.cars[i])
 					race.step(DT)
@@ -891,7 +588,7 @@ func _process(dt: float) -> void:
 					cam.follow_finish(player, dt, player_pose)
 				else:
 					cam.follow(player, dt, player_pose)
-				_engine_audio(absf(player.v) / float(player.def.vmax), player.gas_on, player.wreck_t <= 0.0, player.scrape, dt)
+				_engine_audio(absf(player.v) / float(player.def.vmax), player.gas_on, player.wreck_t <= 0.0, player.scrape)
 				if state == "finish":
 					fin_t += dt
 					if fin_t > 4.2:
@@ -969,12 +666,8 @@ func _near_vol(s: float) -> float:
 	return clampf(1.0 - absf(track.wrap_s(s - player.s)) / 220.0, 0.0, 1.0)
 
 
-func _limited(key: String, gap: float) -> bool:
-	var t := race.time
-	if float(_snd_t.get(key, 0.0)) > t:
-		return false
-	_snd_t[key] = t + gap
-	return true
+func _allow_sound(key: String, gap: float) -> bool:
+	return Sfx.allow_sound(_sound_cooldowns, key, race.time, gap)
 
 
 func _vol_db(v: float) -> float:
@@ -1023,22 +716,20 @@ func _events() -> void:
 				effects.powerup_used(c, str(e.type), bool(e.back))
 				var vol := _near_vol(c.s)
 				if vol > 0.05:
-					var snd: String = {"eagle": "fire_eagle", "bolt": "fire_bolt", "barge": "barge", "mine": "mine_drop",
-						"shock": "zap", "nitro": "nitro", "shield": "shield", "repair": "repair"}.get(e.type, "fire_bolt")
-					Sfx.play_at(snd, _wpos(c.s, c.d, 0.8), "Pickups", _vol_db(vol))
+					Sfx.play_powerup(str(e.type), _wpos(c.s, c.d, 0.8), _vol_db(vol))
 				if c == player:
 					Sfx.haptic("fire")
 			"hit":
 				var col := Color.html(Data.PW[e.kind].col) if Data.PW.has(e.kind) else Color.WHITE
 				var softened := bool(e.get("recovering", false))
-				if not softened or _limited("soft_impact_%d" % c.id, 0.2):
+				if not softened or _allow_sound("soft_impact_%d" % c.id, 0.2):
 					Sfx.play_at("impact_hard", _wpos(c.s, c.d, 0.8), "Impacts", _vol_db(_near_vol(c.s)) - (5.0 if softened else 0.0))
 				if c == player:
-					if not softened or _limited("chain_feedback", 0.35):
+					if not softened or _allow_sound("chain_feedback", 0.35):
 						hud.flash(Color(1.0, 0.88, 0.23, 1.0) if e.kind == "shock" else Color(0.9, 0.12, 0.12, 1.0), 0.16 if softened else 0.5)
 						cam.add_kick(e.get("dir", Vector2.ZERO), 0.12 if softened else (1.2 if e.kind == "eagle" else 0.6))
 						Sfx.haptic("hit_soft" if softened else ("hit_heavy" if e.kind == "eagle" else "hit"))
-					if not softened or _limited("chain_hit", 0.8):
+					if not softened or _allow_sound("chain_hit", 0.8):
 						hud.feed(Data.t("race.hit_softened") if softened else "%s → %s" % [e.by.name if e.by else "?", player.name], col)
 				elif e.by == player:
 					var pts := int(Race.FANS.get(e.kind, 0))
@@ -1103,18 +794,18 @@ func _events() -> void:
 				if c == player:
 					Sfx.play("respawn", "Pickups", -6.0)
 			"wall":
-				if c == player and _limited("wall", 0.45):
+				if c == player and _allow_sound("wall", 0.45):
 					Sfx.play("wall_impact", "Impacts", _vol_db(clampf(float(e.imp) / 20.0, 0.3, 1.0)))
 					cam.add_kick(Vector2(-float(e.side), 0.0), minf(0.15, float(e.imp) / 120.0))
 					Sfx.haptic("wall")
 			"bump":
-				if (e.a == player or e.b == player) and _limited("bump", 0.22):
+				if (e.a == player or e.b == player) and _allow_sound("bump", 0.22):
 					Sfx.play("impact_soft", "Impacts", -3.0)
 			"boom":
 				var big: bool = e.kind != "bolt"
 				Sfx.play_at("boom" if big else "impact_hard", _wpos(float(e.s), float(e.d), 0.5), "Impacts", _vol_db(_near_vol(float(e.s)) * 0.8))
 			"zap":
-				if _limited("zap", 0.2):
+				if _allow_sound("zap", 0.2):
 					Sfx.play_at("zap", _wpos(c.s, c.d, 0.8), "Impacts", _vol_db(_near_vol(c.s)))
 			"barge":
 				if c == player:
@@ -1163,25 +854,18 @@ func _events() -> void:
 
 
 func _action_denied(reason: String) -> void:
-	if paused or state != "race" or not _limited("denied", 0.65):
+	if paused or state != "race" or not _allow_sound("denied", 0.65):
 		return
 	Sfx.play("denied", "UI", -9.0)
 	hud.feed(CombatFeedback.reason(reason), UiTheme.AMBER, 3.5)
 
 
-func _engine_audio(ratio: float, gas_on: bool, alive: bool, scrape: float, dt: float) -> void:
+func _engine_audio(ratio: float, gas_on: bool, alive: bool, scrape: float) -> void:
 	var r := clampf(ratio, 0.0, 1.3)
-	if not alive:
-		Sfx.set_loop("engine_loop", "Engine", 0.0)
-		Sfx.set_loop("engine_idle_loop", "Engine", 0.0)
-	else:
-		var load := 1.0 if gas_on else 0.55
-		Sfx.set_loop("engine_loop", "Engine", clampf(0.15 + r * 0.6, 0.0, 0.8) * load, 0.7 + r * 1.1)
-		Sfx.set_loop("engine_idle_loop", "Engine", clampf(0.4 - r * 0.6, 0.0, 0.4), 1.0)
+	Sfx.set_engine_loops(r, gas_on, alive)
 	Sfx.set_loop("wind_loop", "Tyres", clampf(r - 0.35, 0.0, 0.6), 0.8 + r * 0.4)
 	var tyre_slip := maxf(player.drift * 0.8, (clampf(r * 0.55, 0.0, 0.55) if player.braking else 0.0)) if player and alive else 0.0
-	Sfx.set_loop("screech_loop", "Tyres", clampf(tyre_slip, 0.0, 0.7), 0.9 + r * 0.2)
-	Sfx.set_loop("scrape_loop", "Impacts", clampf(scrape * 0.5, 0.0, 0.3), 1.0)
+	Sfx.set_contact_loops(r, tyre_slip, scrape)
 	Sfx.set_loop("rain_loop", "Tyres", 0.35 * sky.wet, 1.0)
 
 
@@ -1240,7 +924,6 @@ func _update_weather(dt: float) -> void:
 			infill.set_env(sky.night, sky.wet)
 		for car in cars:
 			car.set_night(sky.night)
-		CarVisual.set_wet(sky.wet)
 
 
 # ------------------------------------------------------------------ online
@@ -1308,7 +991,7 @@ func _online_frame(dt: float) -> void:
 			Sfx.play("go", "UI", -2.0)
 			Announcer.say("go")
 		cam.follow(player, dt)
-		_engine_audio(0.12, false, true, 0.0, dt)
+		_engine_audio(0.12, false, true, 0.0)
 		return
 	_events()
 	input.sync_actions()
@@ -1326,7 +1009,7 @@ func _online_frame(dt: float) -> void:
 			_show_results()
 	else:
 		cam.follow(player, dt, player_pose)
-	_engine_audio(absf(player.v) / float(player.def.vmax), player.gas_on, player.wreck_t <= 0.0, player.scrape, dt)
+	_engine_audio(absf(player.v) / float(player.def.vmax), player.gas_on, player.wreck_t <= 0.0, player.scrape)
 
 
 ## Connection, top right under the map: green while all is well, amber
@@ -1363,9 +1046,5 @@ func _update_net_badge(dt: float) -> void:
 ## Online the pause menu is only a way out: the race keeps running under it.
 func _toggle_online_menu() -> void:
 	pause_ui.visible = not pause_ui.visible
-	_controls_ui.hide()
-	_pause_box.show()
-	for b in _pause_box.find_children("*", "Button", true, false):
-		var keep: bool = b.text in [Data.t("pause.resume"), Data.t("pause.quit")]
-		b.visible = keep
+	pause_ui.show_main(true)
 	input.visible = not pause_ui.visible

@@ -211,35 +211,9 @@ func _stands(segments: Array) -> void:
 
 
 func _box_node(size: Vector3, material: Material) -> MeshInstance3D:
-	var mesh := BoxMesh.new()
-	mesh.size = size
-	var node := MeshInstance3D.new()
-	node.mesh = mesh
-	node.material_override = material
+	var node := LandmarkKit.box_instance(size, material)
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return node
-
-
-# ------------------------------------------------------------------ shared box helper
-func _part(st: SurfaceTool, c: Vector3, size: Vector3, col: Color, tag: float, basis := Basis.IDENTITY) -> void:
-	var h := size * 0.5
-	var faces := [
-		[Vector3(0, 0, 1), [Vector3(-1, -1, 1), Vector3(1, -1, 1), Vector3(1, 1, 1), Vector3(-1, 1, 1)]],
-		[Vector3(0, 0, -1), [Vector3(1, -1, -1), Vector3(-1, -1, -1), Vector3(-1, 1, -1), Vector3(1, 1, -1)]],
-		[Vector3(1, 0, 0), [Vector3(1, -1, 1), Vector3(1, -1, -1), Vector3(1, 1, -1), Vector3(1, 1, 1)]],
-		[Vector3(-1, 0, 0), [Vector3(-1, -1, -1), Vector3(-1, -1, 1), Vector3(-1, 1, 1), Vector3(-1, 1, -1)]],
-		[Vector3(0, 1, 0), [Vector3(-1, 1, 1), Vector3(1, 1, 1), Vector3(1, 1, -1), Vector3(-1, 1, -1)]],
-		[Vector3(0, -1, 0), [Vector3(-1, -1, -1), Vector3(1, -1, -1), Vector3(1, -1, 1), Vector3(-1, -1, 1)]],
-	]
-	for f in faces:
-		var n: Vector3 = basis * (f[0] as Vector3)
-		var vs: Array = f[1]
-		for index in [0, 1, 2, 0, 2, 3]:
-			var v: Vector3 = vs[index]
-			st.set_normal(n)
-			st.set_color(col)
-			st.set_uv(Vector2(tag, 0.0))
-			st.add_vertex(c + basis * Vector3(v.x * h.x, v.y * h.y, v.z * h.z))
 
 
 func _flag_mesh() -> ArrayMesh:
@@ -259,13 +233,12 @@ func _flag_mesh() -> ArrayMesh:
 
 
 func _pole_mesh(height: float, arm: bool) -> ArrayMesh:
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var st := LandmarkKit.begin()
 	var grey := Color(0.24, 0.25, 0.27)
-	_part(st, Vector3(0, height * 0.5, 0), Vector3(0.14, height, 0.14), grey, 0.0)
+	LandmarkKit.solid_box(st, Vector3(0, height * 0.5, 0), Vector3(0.14, height, 0.14), grey)
 	if arm:
-		_part(st, Vector3(0, height - 0.05, -0.6), Vector3(0.1, 0.1, 1.2), grey, 0.0)
-		_part(st, Vector3(0, height - 0.18, -1.15), Vector3(0.42, 0.18, 0.62), Color(1.0, 0.92, 0.72), 0.0)
+		LandmarkKit.solid_box(st, Vector3(0, height - 0.05, -0.6), Vector3(0.1, 0.1, 1.2), grey)
+		LandmarkKit.solid_box(st, Vector3(0, height - 0.18, -1.15), Vector3(0.42, 0.18, 0.62), Color(1.0, 0.92, 0.72))
 	var material := StandardMaterial3D.new()
 	material.vertex_color_use_as_albedo = true
 	material.metallic = 0.5

@@ -112,3 +112,33 @@ static func albanian_flag() -> Texture2D:
 	if _flag == null:
 		_flag = load("res://assets/textures/albanian_flag.png")
 	return _flag
+
+
+## A standalone box for larger pieces that need their own transform.
+static func box_instance(size: Vector3, material: Material) -> MeshInstance3D:
+	var mesh := BoxMesh.new()
+	mesh.size = size
+	var node := MeshInstance3D.new()
+	node.mesh = mesh
+	node.material_override = material
+	return node
+
+
+## Flat-shaded geometry for street fixtures, using the surface's current UV.
+static func solid_box(st: SurfaceTool, centre: Vector3, size: Vector3, color: Color) -> void:
+	var h := size * 0.5
+	var faces := [
+		[Vector3(0, 0, 1), [Vector3(-1, -1, 1), Vector3(1, -1, 1), Vector3(1, 1, 1), Vector3(-1, 1, 1)]],
+		[Vector3(0, 0, -1), [Vector3(1, -1, -1), Vector3(-1, -1, -1), Vector3(-1, 1, -1), Vector3(1, 1, -1)]],
+		[Vector3(1, 0, 0), [Vector3(1, -1, 1), Vector3(1, -1, -1), Vector3(1, 1, -1), Vector3(1, 1, 1)]],
+		[Vector3(-1, 0, 0), [Vector3(-1, -1, -1), Vector3(-1, -1, 1), Vector3(-1, 1, 1), Vector3(-1, 1, -1)]],
+		[Vector3(0, 1, 0), [Vector3(-1, 1, 1), Vector3(1, 1, 1), Vector3(1, 1, -1), Vector3(-1, 1, -1)]],
+		[Vector3(0, -1, 0), [Vector3(-1, -1, -1), Vector3(1, -1, -1), Vector3(1, -1, 1), Vector3(-1, -1, 1)]],
+	]
+	st.set_color(color)
+	for f in faces:
+		st.set_normal(f[0])
+		var vertices: Array = f[1]
+		for index in [0, 1, 2, 0, 2, 3]:
+			var v: Vector3 = vertices[index]
+			st.add_vertex(centre + v * h)

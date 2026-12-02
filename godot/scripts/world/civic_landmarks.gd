@@ -14,12 +14,8 @@ func _mat(col: Color, stone := false) -> StandardMaterial3D:
 	return m
 
 func _box(pos: Vector3, size: Vector3, material: Material) -> void:
-	var box := BoxMesh.new()
-	box.size = size
-	var node := MeshInstance3D.new()
-	node.mesh = box
+	var node := LandmarkKit.box_instance(size, material)
 	node.position = pos
-	node.material_override = material
 	node.visibility_range_end = 1800.0
 	add_child(node)
 

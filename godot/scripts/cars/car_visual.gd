@@ -105,6 +105,15 @@ var _bot_beams := false
 
 ## `cosmetics`: {"rim": id in Data.RIMS, "livery": id in Data.LIVERIES}.
 ## Missing keys mean the free ones.
+## Both game modes use the same paint and local-player cosmetics.
+static func spawn(parent: Node3D, car: CarState, local_player: bool) -> CarVisual:
+	var visual := CarVisual.new()
+	parent.add_child(visual)
+	var paint := Color.html(car.def.color) if car.is_player else car.color
+	visual.setup(car.def, paint, local_player, Game.cosmetics() if local_player else {})
+	return visual
+
+
 func setup(p_def: Dictionary, p_color: Color, p_is_player: bool, cosmetics := {}) -> void:
 	def = p_def
 	color = p_color
@@ -886,7 +895,8 @@ func apply_state(c: CarState, track: RaceTrack, dt: float, pose: Dictionary = {}
 	drift_angle = lerpf(drift_angle, slide, 1.0 - exp(-maxf(dt, 0.0) * 8.0))
 	yaw_g -= drift_angle
 	var roll := 0.0
-	var pitch := asin(clampf(t.y, -0.5, 0.5))
+	var ground_pitch := asin(clampf(t.y, -0.5, 0.5))
+	var pitch := ground_pitch
 	var lift := 0.0
 	if c.wreck_t > 0.0:
 		var thrown := _wreck_pose(c, dt)
@@ -897,8 +907,9 @@ func apply_state(c: CarState, track: RaceTrack, dt: float, pose: Dictionary = {}
 		wreck_roll = 0.0
 		# lean into corners and under braking
 		roll = -c.steer * 0.035 * clampf(c.v / 30.0, 0.0, 1.0) - c.drift * 0.03 * signf(c.steer)
-		pitch += (-0.02 if c.gas_on else 0.0) + (0.035 if c.braking else 0.0)
-	p.y += float(pose.get("hop", c.hop)) + lift
+		pitch += _pitch_under_load(c)
+	var hop := float(pose.get("hop", c.hop))
+	p.y += hop + lift
 	# Lungomare's median: each side of the car rides up its own wheels' height
 	# of the hump, through a stiff suspension (about 40 ms to settle).
 	var lift_l := track.median_lift(s, d_now - WHEEL_TRACK * 0.5)
@@ -908,13 +919,11 @@ func apply_state(c: CarState, track: RaceTrack, dt: float, pose: Dictionary = {}
 	median_roll = lerpf(median_roll, atan2(lift_r - lift_l, WHEEL_TRACK), settle)
 	p.y += median_heave
 	roll += median_roll
-	base_pos = p
 	var b := Basis.from_euler(Vector3(pitch, yaw_g, roll))
-	global_transform = Transform3D(b, p + _wreck_pivot(c, b))
 	var ground := track_point
 	ground.y += 0.025 + track.median_lift(s, d_now)
-	contact_shadow.global_transform = Transform3D(Basis.from_euler(Vector3(asin(clampf(t.y, -0.5, 0.5)), yaw_g, 0.0)), ground)
-	contact_shadow.transparency = clampf((float(pose.get("hop", c.hop)) + lift) / 1.5, 0.0, 1.0)
+	var shadow := Transform3D(Basis.from_euler(Vector3(ground_pitch, yaw_g, 0.0)), ground)
+	_place_body(c, b, p, shadow, hop + lift)
 	_animate(c, dt, c.def.grip * (29.0 if c.is_player and not c.autopilot else 22.0) * (1.0 + c.drift * 0.5) * (1.8 if c.hbrake_t > 0.0 else 1.0))
 
 
@@ -941,18 +950,27 @@ func apply_world(c: ArenaCar, dt: float, pose: Dictionary = {}) -> void:
 	else:
 		wreck_roll = 0.0
 		roll = -c.steer * 0.045 * clampf(c.v / 20.0, 0.0, 1.0) - c.drift * 0.04 * signf(c.steer)
-		pitch = (-0.02 if c.gas_on else 0.0) + (0.035 if c.braking else 0.0)
+		pitch = _pitch_under_load(c)
 	# On the oval's banked edge the car sits on the slope, tilted with it.
 	var ground := Arena.ground(at)
 	var tilt := Basis(Quaternion(Vector3.UP, Arena.ground_normal(at)))
 	var p := Vector3(x, ground + hop + lift, z)
-	base_pos = p
 	var b := tilt * Basis.from_euler(Vector3(pitch, yaw_g, roll))
-	global_transform = Transform3D(b, p + _wreck_pivot(c, b))
-	contact_shadow.global_transform = Transform3D(tilt * Basis.from_euler(Vector3(0.0, yaw_g, 0.0)), Vector3(x, ground + 0.025, z))
-	contact_shadow.transparency = clampf((hop + lift) / 1.5, 0.0, 1.0)
+	var shadow := Transform3D(tilt * Basis.from_euler(Vector3(0.0, yaw_g, 0.0)), Vector3(x, ground + 0.025, z))
+	_place_body(c, b, p, shadow, hop + lift)
 	# The wheels show the lock the driver holds, eased off with speed.
 	_animate(c, dt, 22.0 * float(c.def.grip), 0.5 / (1.0 + absf(c.v) * 0.04))
+
+
+func _place_body(c: CarState, body: Basis, body_position: Vector3, shadow: Transform3D, airborne_height: float) -> void:
+	base_pos = body_position
+	global_transform = Transform3D(body, base_pos + _wreck_pivot(c, body))
+	contact_shadow.global_transform = shadow
+	contact_shadow.transparency = clampf(airborne_height / 1.5, 0.0, 1.0)
+
+
+static func _pitch_under_load(c: CarState) -> float:
+	return (-0.02 if c.gas_on else 0.0) + (0.035 if c.braking else 0.0)
 
 
 ## How high (m) a wreck throws the car, and how long it takes to roll over
@@ -1094,11 +1112,13 @@ func _animate(c: CarState, dt: float, lateral_accel: float, full_lock := -1.0) -
 		spin -= TAU * 100.0
 	# Match the simulation's speed-limited turning curvature. A fixed full-lock
 	# wheel angle at highway speed makes tires appear to scrub sideways.
-	var speed := maxf(absf(c.v), 1.0)
-	var curvature := minf(0.12, lateral_accel / (speed * speed))
-	var target_steer := -atan(c.steer * curvature * visual_wheelbase)
+	var target_steer: float
 	if full_lock >= 0.0:
 		target_steer = -c.steer * full_lock
+	else:
+		var speed := maxf(absf(c.v), 1.0)
+		var curvature := minf(0.12, lateral_accel / (speed * speed))
+		target_steer = -atan(c.steer * curvature * visual_wheelbase)
 	steer_vis = lerpf(steer_vis, target_steer, minf(1.0, dt * 12.0))
 	_pose_wheels()
 	if caliper_material:
@@ -1112,7 +1132,7 @@ func _animate(c: CarState, dt: float, lateral_accel: float, full_lock := -1.0) -
 		var base := 0.9 if night > 0.3 else 0.65
 		mat_rear.emission_energy_multiplier = 3.5 if braking else base
 	if sport_paint:
-		sport_paint.set_shader_parameter("brake_light", 1.0 if (c.braking or c.v < -0.1) else (0.2 if night > 0.3 else 0.0))
+		sport_paint.set_shader_parameter("brake_light", 1.0 if braking else (0.2 if night > 0.3 else 0.0))
 	for jet in nitro_jets:
 		jet.visible = c.nitro_t > 0.0 and c.wreck_t <= 0.0 and not c.finished
 	shield.visible = c.shield_t > 0.0

@@ -27,3 +27,17 @@ static func sample(previous: Dictionary, c: CarState, alpha: float, length: floa
 		# The frames agree where a car switches sides round an island.
 		"via": c.via,
 	}
+
+
+static func capture_world(c: ArenaCar) -> Dictionary:
+	return {"x": c.x, "z": c.z, "h": c.h, "hop": c.hop, "wreck_t": c.wreck_t}
+
+
+## Empty tells the caller to use the latest state before the first tick or
+## across an arena respawn.
+static func sample_world(before: Dictionary, c: ArenaCar, alpha: float) -> Dictionary:
+	if before.is_empty() or (float(before.wreck_t) > 0.0 and c.wreck_t <= 0.0) \
+			or Vector2(float(before.x), float(before.z)).distance_to(c.at()) > 10.0:
+		return {}
+	return {"x": lerpf(float(before.x), c.x, alpha), "z": lerpf(float(before.z), c.z, alpha),
+		"h": lerp_angle(float(before.h), c.h, alpha), "hop": lerpf(float(before.hop), c.hop, alpha)}

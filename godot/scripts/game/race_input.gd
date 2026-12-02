@@ -3,12 +3,10 @@ extends Control
 ## Two thumbs: relative steering on one side, brake and contextual items on the
 ## other. Pointer ownership lasts until release, even outside a control's rect.
 
-signal fire_pressed(back: bool)
 signal action_denied(reason: String)
 signal inventory_selected(index: int)
 signal inventory_hold_changed(index: int, fraction: float)
 
-const Rules = preload("res://scripts/sim/combat_rules.gd")
 const DISCARD_HOLD := 0.65
 ## The steering wheel's side before the size setting; it sits in the bottom
 ## left corner WHEEL_MARGIN from both edges.
@@ -176,7 +174,7 @@ var _select := 0
 var _driving_enabled := false
 var _suspended := false
 var _car: CarState
-var _race                      # Race or Arena: whichever the car is in
+var _mode: DrivingMode
 ## The drift boost belongs to races; the points mode switches its button off.
 var show_boost := true
 var _settings_signature := {}
@@ -217,10 +215,10 @@ func _ready() -> void:
 	sync_actions()
 
 
-func bind(car: CarState, race) -> void:
+func bind(car: CarState, mode: DrivingMode) -> void:
 	reset_controls()
 	_car = car
-	_race = race
+	_mode = mode
 	sync_actions()
 
 
@@ -261,7 +259,7 @@ func resume_controls() -> void:
 
 
 func _can_drive() -> bool:
-	return _driving_enabled and not _suspended and _car != null and _race != null and _race.started and not _car.finished
+	return _driving_enabled and not _suspended and _car != null and _mode != null and _mode.has_started() and not _car.finished
 
 
 func _can_act() -> bool:
@@ -520,7 +518,7 @@ func _show_pressed(zone: String, button: Button, held: bool) -> void:
 
 
 func action_available(backward: bool) -> bool:
-	return _can_act() and bool(_race.item_status(_car, backward).ready)
+	return _can_act() and bool(_mode.item_status(_car, backward).ready)
 
 
 func sync_actions() -> void:
@@ -530,24 +528,24 @@ func sync_actions() -> void:
 	_fire_btn.text = Data.t("input.fire.%s" % type) if Data.has_text("input.fire.%s" % type) else Data.t("input.no_power")
 	if type == "repair" and _car.health >= _car.max_hp * 0.97:
 		_fire_btn.text = Data.t("input.full")
-	elif type == "shock" and _race != null and _race.leader() == _car:
+	elif type == "shock" and _mode != null and _mode.leader() == _car:
 		_fire_btn.text = Data.t("hint.deny.first")
 	_fire_btn.icon = PowerupIcons.texture(type) if Data.has_pw(type) else null
 	# Nothing to fire: no button at all, the corner stays clear.
 	_fire_btn.visible = Data.has_pw(type)
 	_back_btn.icon = _fire_btn.icon
 	_back_btn.text = Data.t("input.back.%s" % type) if Data.has_text("input.back.%s" % type) else Data.t("input.back")
-	_back_btn.visible = _race != null and _race.has_back(type)
+	_back_btn.visible = _mode != null and _mode.has_back(type)
 	_fire_btn.disabled = not action_available(false)
 	_back_btn.disabled = not action_available(true)
 	if _car != null:
-		var why: String = _race.item_status(_car).reason
+		var why: String = _mode.item_status(_car).reason
 		if why in ["no_target", "too_far"]:
 			_fire_btn.text = Data.t("input.no_rival") if why == "no_target" else Data.t("hint.deny.too_far")
-		if type == "eagle" and not bool(_race.item_status(_car, true).ready):
+		if type == "eagle" and not bool(_mode.item_status(_car, true).ready):
 			_back_btn.text = Data.t("input.no_rival")
 		_boost_btn.text = Data.t("input.turbo") if _car.skill_charge >= 1.0 else Data.t("input.drift", floori(_car.skill_charge * 100.0))
-		_boost_btn.disabled = not _can_act() or not str(_race.boost_status(_car)).is_empty()
+		_boost_btn.disabled = not _can_act() or not str(_mode.boost_status(_car)).is_empty()
 		_boost_fill.position = Vector2(8, _boost_btn.size.y - 7)
 		_boost_fill.size = Vector2((_boost_btn.size.x - 16) * _car.skill_charge, 3)
 		_fade_boost(_car.skill_charge > 0.0)
@@ -569,14 +567,13 @@ func _fade_boost(wanted: bool) -> void:
 
 func _request_action(backward: bool) -> void:
 	if not action_available(backward):
-		if _race != null and _car != null:
-			_deny(str(_race.item_status(_car, backward).reason))
+		if _mode != null and _car != null:
+			_deny(str(_mode.item_status(_car, backward).reason))
 		return
 	if backward:
 		back = true
 	else:
 		fire = true
-	fire_pressed.emit(backward)
 
 
 func _deny(reason: String) -> void:
@@ -587,7 +584,7 @@ func _deny(reason: String) -> void:
 
 
 func _request_boost() -> void:
-	var why := str(_race.boost_status(_car))
+	var why := str(_mode.boost_status(_car))
 	if why.is_empty() and _can_act():
 		_boost = true
 	else:
@@ -700,7 +697,7 @@ func _poll_inventory(dt: float) -> void:
 		if not _can_act() or index >= _car.slots.size() or not is_same(held.item, _car.slots[index]):
 			held.canceled = true
 			inventory_hold_changed.emit(-1, 0.0)
-			_deny("inventory_changed" if _can_act() else str(_race.item_status(_car).reason))
+			_deny("inventory_changed" if _can_act() else str(_mode.item_status(_car).reason))
 			continue
 		held.elapsed += dt
 		inventory_hold_changed.emit(index, minf(1.0, float(held.elapsed) / DISCARD_HOLD))

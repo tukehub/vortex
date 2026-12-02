@@ -1,6 +1,7 @@
+class_name CombatRules
 extends RefCounted
-## Read-only targeting/utility queries are shared by firing, UI and pickup planning.
-## No simulation RNG, presentation nodes or retained Race references.
+## Shared combat rules and race targeting queries. All operations are
+## deterministic and work only on simulation state.
 
 const RECOVERY_DURATION := 3.5
 ## How long a spinning hit (eagle) takes control away; CarVisual turns the
@@ -15,10 +16,10 @@ const DRIFT_METRES := 100.0
 const DIRECTIONAL := ["eagle", "bolt", "mine"]
 
 
-static func phase_reason(race, c: CarState) -> String:
-	if not race.started:
+static func phase_reason(started: bool, finished: bool, c: CarState) -> String:
+	if not started:
 		return "not_started"
-	if c.finished:
+	if finished:
 		return "finished"
 	if c.wreck_t > 0.0:
 		return "wreck"
@@ -27,7 +28,43 @@ static func phase_reason(race, c: CarState) -> String:
 	return ""
 
 
-static func leader(race) -> CarState:
+static func utility_reason(c: CarState, kind: String) -> String:
+	match kind:
+		"repair":
+			if c.health >= c.max_hp * 0.97:
+				return "full"
+		"shield":
+			if c.shield_t > 0.1:
+				return "shield_active"
+		"nitro":
+			if c.nitro_t > 0.1:
+				return "nitro_active"
+	return ""
+
+
+static func blocks_weapon(c: CarState) -> bool:
+	return c.shield_t > 0.0 or c.invuln_t > 0.0
+
+
+static func apply_stun_and_hop(c: CarState, fx: Dictionary) -> void:
+	if fx.has("stun"):
+		c.stun_t = maxf(c.stun_t, float(fx.stun))
+	if fx.has("hop"):
+		c.hop_v = maxf(c.hop_v, float(fx.hop))
+
+
+enum DomePhase { WARNING, ACTIVE, EXPIRED }
+
+
+static func tick_dome(dome: Dictionary, dt: float) -> DomePhase:
+	if float(dome.warn) > 0.0:
+		dome.warn -= dt
+		return DomePhase.WARNING
+	dome.life -= dt
+	return DomePhase.EXPIRED if float(dome.life) <= 0.0 else DomePhase.ACTIVE
+
+
+static func leader(race: Race) -> CarState:
 	# Pickups/actions run before the standings sort at the end of a fixed tick.
 	# Use live progress so an overtake cannot discard a now-useful reserve.
 	var first: CarState = null
@@ -37,7 +74,7 @@ static func leader(race) -> CarState:
 	return first
 
 
-static func target(race, c: CarState, kind: String, backward := false) -> CarState:
+static func target(race: Race, c: CarState, kind: String, backward := false) -> CarState:
 	var best: CarState = null
 	var limit := 160.0 if backward else 420.0
 	if kind == "bolt":
@@ -79,8 +116,8 @@ static func eagle_reach(owner: CarState, aim: CarState, backward: bool) -> float
 	return maxf(0.0, travel - aim.v * 7.0 + 4.0)
 
 
-static func item_status(race, c: CarState, backward := false, kind := "") -> Dictionary:
-	var why := phase_reason(race, c)
+static func item_status(race: Race, c: CarState, backward := false, kind := "") -> Dictionary:
+	var why := phase_reason(race.started, c.finished, c)
 	var aim: CarState = null
 	if kind.is_empty():
 		kind = c.slot_type()
@@ -105,20 +142,13 @@ static func item_status(race, c: CarState, backward := false, kind := "") -> Dic
 						why = "target_recovery"
 					elif not race.domes.is_empty():
 						why = "storm_active"
-				"repair":
-					if c.health >= c.max_hp * 0.97:
-						why = "full"
-				"shield":
-					if c.shield_t > 0.1:
-						why = "shield_active"
-				"nitro":
-					if not backward and c.nitro_t > 0.1:
-						why = "nitro_active"
+				"repair", "shield", "nitro":
+					why = utility_reason(c, kind)
 	return {"ready": why.is_empty(), "reason": why, "target": aim, "kind": kind, "back": backward}
 
 
-static func boost_status(race, c: CarState) -> String:
-	var why := phase_reason(race, c)
+static func boost_status(race: Race, c: CarState) -> String:
+	var why := phase_reason(race.started, c.finished, c)
 	if not why.is_empty():
 		return why
 	if c.skill_charge < 1.0:
@@ -128,7 +158,7 @@ static func boost_status(race, c: CarState) -> String:
 	return ""
 
 
-static func replaceable_slot(race, c: CarState) -> int:
+static func replaceable_slot(race: Race, c: CarState) -> int:
 	# Keep the selected item: it may be a deliberate reserve for the next hit.
 	for i in range(c.slots.size() - 1, 0, -1):
 		var kind: String = c.slots[i].type
@@ -137,7 +167,7 @@ static func replaceable_slot(race, c: CarState) -> int:
 	return -1
 
 
-static func pickup_slot(race, c: CarState, kind: String) -> int:
+static func pickup_slot(race: Race, c: CarState, kind: String) -> int:
 	if c.slots.size() < 3:
 		return c.slots.size()
 	var replace := replaceable_slot(race, c)
@@ -152,7 +182,7 @@ static func pickup_slot(race, c: CarState, kind: String) -> int:
 	return replace
 
 
-static func incoming(race, c: CarState) -> Dictionary:
+static func incoming(race: Race, c: CarState) -> Dictionary:
 	var result := {}
 	if not race.started or c.finished or c.wreck_t > 0.0 or c.invuln_t > 0.0:
 		return result
@@ -189,7 +219,7 @@ static func incoming(race, c: CarState) -> Dictionary:
 	return result
 
 
-static func advance_drift(race, c: CarState, dt: float, distance: float) -> void:
+static func advance_drift(race: Race, c: CarState, dt: float, distance: float) -> void:
 	if not race.started or c.finished or c.wreck_t > 0.0 or c.spin_t > 0.0 or c.stun_t > 0.0 or c.recovery_t > 0.0 or c.invuln_t > 0.0 or c.hop > 0.05 or c.nitro_t > 0.0:
 		return
 	if not c.ctrl.brake or absf(c.ctrl.steer) < 0.35 or c.drift < 0.6 or c.v < 18.0 or c.scrape > 0.05:
