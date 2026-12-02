@@ -238,28 +238,62 @@ func inventory_hold(index: int, fraction: float) -> void:
 		_hold_bars[i].size = Vector2(maxf(0.0, _slots[i].size.x - 8) * (fraction if i == index else 0.0), 3)
 
 
+## What the text fields last showed (see _process).
+var _shown_score := -1
+var _shown_combo := -1
+var _shown_place := -1
+var _shown_cars := -1
+var _shown_urgent := false
+var _shown_share := -1.0
+var _shown_whole := -1
+
+
 func _process(dt: float) -> void:
 	if arena == null:
 		return
-	_score.text = str(player.score)
+	# Each text is rebuilt only when what it shows changes.
+	if player.score != _shown_score:
+		_shown_score = player.score
+		_score.text = str(player.score)
 	var live := arena.time - player.combo_t <= Arena.COMBO_WINDOW and player.combo > 1
-	_combo.text = "×%d" % player.combo if live else ""
-	_place.text = Data.t("arena.place", [player.place, arena.cars.size()])
-	_clock.text = clock_text(arena.time_left())
-	_clock.add_theme_color_override("font_color", UiTheme.RED if arena.time_left() <= 10.0 and arena.started else UiTheme.TEXT)
+	var combo := player.combo if live else 0
+	if combo != _shown_combo:
+		_shown_combo = combo
+		_combo.text = "×%d" % combo if live else ""
+	if player.place != _shown_place or arena.cars.size() != _shown_cars:
+		_shown_place = player.place
+		_shown_cars = arena.cars.size()
+		_place.text = Data.t("arena.place", [player.place, arena.cars.size()])
+	var left := arena.time_left()
+	var whole := int(ceil(maxf(0.0, left)))
+	if whole != _shown_whole:
+		_shown_whole = whole
+		_clock.text = clock_text(left)
+	var urgent := left <= 10.0 and arena.started
+	if urgent != _shown_urgent:
+		_shown_urgent = urgent
+		_clock.add_theme_color_override("font_color", UiTheme.RED if urgent else UiTheme.TEXT)
 	var share := clampf(player.health / player.max_hp, 0.0, 1.0)
-	_health.size.x = 136.0 * share
-	_health.color = UiTheme.GREEN if share > 0.5 else (UiTheme.AMBER if share > 0.25 else UiTheme.RED)
-	_health_text.text = Data.t("combat.health", roundi(share * 100.0))
+	if share != _shown_share:
+		_shown_share = share
+		_health.size.x = 136.0 * share
+		_health.color = UiTheme.GREEN if share > 0.5 else (UiTheme.AMBER if share > 0.25 else UiTheme.RED)
+		_health_text.text = Data.t("combat.health", roundi(share * 100.0))
 	for i in mini(_board_rows.size(), arena.order.size()):
 		var c: ArenaCar = arena.order[i]
 		var row: Dictionary = _board_rows[i]
-		(row.dot as ColorRect).color = c.color
-		(row.name as Label).text = c.name
-		(row.points as Label).text = str(c.score)
-		var tint := UiTheme.CYAN if c == player else UiTheme.TEXT
-		(row.name as Label).add_theme_color_override("font_color", tint)
-		(row.points as Label).add_theme_color_override("font_color", tint)
+		# A row is re-labelled when its car or that car's score changes.
+		if row.get("car") != c:
+			row.car = c
+			row.score = -1
+			(row.dot as ColorRect).color = c.color
+			(row.name as Label).text = c.name
+			var tint := UiTheme.CYAN if c == player else UiTheme.TEXT
+			(row.name as Label).add_theme_color_override("font_color", tint)
+			(row.points as Label).add_theme_color_override("font_color", tint)
+		if int(row.score) != c.score:
+			row.score = c.score
+			(row.points as Label).text = str(c.score)
 	var key := ""
 	for item in player.slots:
 		key += str(item.type) + ","

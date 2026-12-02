@@ -13,6 +13,8 @@ var _health: Label
 var _warning_clock := 0.0
 var _critical_clock := 0.0
 var _critical := false
+## The health percentage the label last showed.
+var _shown_percent := -1
 var _was_urgent := false
 var threat := {}
 
@@ -97,30 +99,47 @@ func setup(p_race: Race, p_player: CarState) -> void:
 	player = p_player
 
 
-func _state(key: String, seconds: float, duration: float, title: String) -> void:
+## `title` is a translation key (or a callable's result only when shown):
+## a hidden state builds no text, a shown one only when its tenths change.
+func _state(key: String, seconds: float, duration: float, title_key: String) -> void:
 	var entry: Dictionary = _states[key]
-	(entry.panel as Control).visible = seconds > 0.0 and race.started and not player.finished
-	(entry.label as Label).text = "%s %.1f s" % [title, maxf(0.0, seconds)]
+	var shown := seconds > 0.0 and race.started and not player.finished
+	var panel := entry.panel as Control
+	if panel.visible != shown:
+		panel.visible = shown
+	if not shown:
+		return
+	var tenths := roundi(maxf(0.0, seconds) * 10.0)
+	if tenths != int(entry.get("tenths", -1)) or title_key != str(entry.get("title", "")):
+		entry.tenths = tenths
+		entry.title = title_key
+		(entry.label as Label).text = "%s %.1f s" % [Data.t(title_key), maxf(0.0, seconds)]
 	(entry.bar as ProgressBar).value = clampf(seconds / duration, 0.0, 1.0)
 
 
 func _process(dt: float) -> void:
 	if race == null or player == null:
 		return
-	_state("shield", player.shield_t, Rules.SHIELD_DURATION, Data.t("combat.shield"))
-	_state("nitro", player.nitro_t, player.nitro_duration, Data.t("combat.drift") if player.nitro_from_drift else Data.t("combat.nitro"))
-	_state("recovery", maxf(player.recovery_t, player.invuln_t), Rules.RECOVERY_DURATION if player.recovery_t > 0.0 else 2.5, Data.t("combat.recovery") if player.recovery_t > 0.0 else Data.t("combat.protected"))
+	_state("shield", player.shield_t, Rules.SHIELD_DURATION, "combat.shield")
+	_state("nitro", player.nitro_t, player.nitro_duration, "combat.drift" if player.nitro_from_drift else "combat.nitro")
+	_state("recovery", maxf(player.recovery_t, player.invuln_t), Rules.RECOVERY_DURATION if player.recovery_t > 0.0 else 2.5, "combat.recovery" if player.recovery_t > 0.0 else "combat.protected")
 	var hp := clampf(player.health / player.max_hp, 0.0, 1.0)
 	var active := race.started and not player.finished and player.wreck_t <= 0.0
 	var critical := active and hp <= 0.25
-	_health.text = Data.t("combat.critical", roundi(hp * 100.0)) if critical else Data.t("combat.health", roundi(hp * 100.0))
-	_health.modulate = UiTheme.RED if critical else UiTheme.MUTED
+	var percent := roundi(hp * 100.0)
+	if percent != _shown_percent or critical != _critical:
+		_shown_percent = percent
+		_health.text = Data.t("combat.critical", percent) if critical else Data.t("combat.health", percent)
+		_health.modulate = UiTheme.RED if critical else UiTheme.MUTED
 	_critical_clock = maxf(0.0, _critical_clock - dt)
 	if critical and (not _critical or _critical_clock <= 0.0):
 		Sfx.play("denied", "UI", -15.0, 0.8)
 		_critical_clock = 8.0
+	# The pulsing critical frame is the only thing drawn: redraw while it
+	# shows, and once more to clear it.
+	if critical or _critical:
+		queue_redraw()
 	_critical = critical
-	queue_redraw()
 	threat = race.incoming_threat(player)
 	_warning.visible = active and not threat.is_empty()
 	_warning_clock = maxf(0.0, _warning_clock - dt)

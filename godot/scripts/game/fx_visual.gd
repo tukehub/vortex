@@ -335,6 +335,10 @@ func _build_pools() -> void:
 	_apply_wreck_budget()
 
 
+## The decoration/light budget each pooled unit was last set to (see _sync_units).
+var _budget_of := {}
+
+
 func _acquire(key: String) -> Node3D:
 	var pool: Array = _free.get(key, [])
 	if pool.is_empty():
@@ -346,6 +350,7 @@ func _acquire(key: String) -> Node3D:
 
 func _release(key: String, n: Node3D) -> void:
 	n.visible = false
+	_budget_of.erase(n)
 	if not _free.has(key):
 		_free[key] = []
 	_free[key].append(n)
@@ -858,6 +863,7 @@ func _wpos(s: float, d: float, y: float) -> Vector3:
 	return p
 
 
+const REAR_SIDES: Array[int] = [-1, 1]
 ## Rivals this close to the camera leave marks too (not on Low).
 const RIVAL_SKID_DISTANCE := 60.0
 ## Seconds between re-fading every mark by its age.
@@ -899,7 +905,7 @@ func _skid_marks(c: CarState, visual: CarVisual, previous_points: Dictionary, dt
 	var tangent := track.tangent(gs)
 	var flat := Vector3(tangent.x, 0.0, tangent.z).normalized()
 	var normal := track.normal(gs)
-	for side in [-1, 1]:
+	for side: int in REAR_SIDES:
 		var wheel_name := "wheel_rl" if side < 0 else "wheel_rr"
 		var pos: Vector3
 		if is_instance_valid(visual) and visual.wheels.has(wheel_name):
@@ -1016,10 +1022,16 @@ func _process(dt: float) -> void:
 	_sync_units(_race_units() if race != null else world_units)
 
 
+## Shared, never written: what _race_units() returns when nothing flies.
+const NO_UNITS: Array = []
+
+
 ## The race's weapons as units to draw. Cars are drawn `alpha` of a tick
 ## after the previous step (RenderPose); weapons are drawn back along their
 ## flight by the rest of the tick, so both move together between steps.
 func _race_units() -> Array:
+	if race.projs.is_empty() and race.mines.is_empty() and race.domes.is_empty():
+		return NO_UNITS
 	var units: Array = []
 	var lag := (1.0 - clampf(alpha, 0.0, 1.0)) * SIM_DT
 	var me: CarState = race.player
@@ -1045,6 +1057,9 @@ func _race_units() -> Array:
 ## Select before acquiring and reclaim before reuse. Legal inventory bursts
 ## fit the fixed pools; out-of-spec stress favors nearby/player threats.
 func _sync_units(units: Array) -> void:
+	# Nothing in flight and nothing drawn: no work, nothing allocated.
+	if units.is_empty() and _nodes.is_empty():
+		return
 	var grouped := {}
 	for key in _kinds:
 		grouped[key] = []
@@ -1085,7 +1100,11 @@ func _sync_units(units: Array) -> void:
 		var lit := n.visible and _lights_left > 0 and distance < 70.0 * 70.0 and key in ["eagle", "bolt", "cluster"]
 		if lit:
 			_lights_left -= 1
-		_unit_budget(n, bool(Quality.p.fx_extras) and distance < 100.0 * 100.0, lit)
+		# Decorations and lights switch only when the unit's budget changes.
+		var budget := (2 if bool(Quality.p.fx_extras) and distance < 100.0 * 100.0 else 0) + (1 if lit else 0)
+		if int(_budget_of.get(n, -1)) != budget:
+			_budget_of[n] = budget
+			_unit_budget(n, budget >= 2, lit)
 		var phase := float(int(id) % 7) * 0.13
 		match key:
 			"bolt", "cluster", "eagle":
@@ -1093,28 +1112,28 @@ func _sync_units(units: Array) -> void:
 				if fwd.length_squared() > 0.001:
 					n.look_at(n.position + fwd, Vector3.UP)
 				if key == "eagle":
-					(n.get_node("Icon") as Sprite3D).rotation.z = sin(_t * 15.0) * 0.15
+					(n.get_node(^"Icon") as Sprite3D).rotation.z = sin(_t * 15.0) * 0.15
 			"mine":
 				n.basis = _tilt(u) * Basis(Vector3.UP, _t * 2.0)
 				var armed := bool(u.get("armed", true))
-				(n.get_node("dot") as Node3D).visible = armed and fmod(_t * 3.0, 1.0) < 0.5
-				var warn := n.get_node("warn") as Node3D
+				(n.get_node(^"dot") as Node3D).visible = armed and fmod(_t * 3.0, 1.0) < 0.5
+				var warn := n.get_node(^"warn") as Node3D
 				warn.visible = armed
 				var pulse := 1.3 + 0.9 * fmod(_t * 1.4 + phase, 1.0)
 				warn.scale = Vector3(pulse, 0.25, pulse)
 			"oil":
 				n.basis = _tilt(u)
 				var rim := 3.05 + 0.18 * sin(_t * 4.0 + phase * 10.0)
-				(n.get_node("ring") as Node3D).scale = Vector3(rim, 0.3, rim)
+				(n.get_node(^"ring") as Node3D).scale = Vector3(rim, 0.3, rim)
 			"dome":
 				var radius := maxf(0.1, float(u.get("r", 4.8)))
 				n.scale = Vector3.ONE * radius
 				var warn_left := float(u.get("warn", 0.0))
 				var warning := warn_left > 0.0
-				var shell := n.get_node("shell") as Node3D
+				var shell := n.get_node(^"shell") as Node3D
 				shell.visible = not warning
 				shell.scale = Vector3.ONE * (1.0 + 0.04 * sin(_t * 9.0))
-				var ring := n.get_node("ring") as Node3D
+				var ring := n.get_node(^"ring") as Node3D
 				ring.position.y = 0.1 / radius
 				ring.scale = Vector3.ONE * (0.4 + 0.6 * (1.0 - minf(warn_left, 1.0)) if warning else 1.0)
 				ring.visible = not warning or fmod(_t * 6.0, 1.0) < 0.5

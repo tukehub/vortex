@@ -41,6 +41,8 @@ var effects: FxVisual
 ## and the step, as RenderPose does in a race, so the 60 Hz steps never show
 ## (the slow motion after time-up runs one step every few frames).
 var _previous: Array[Dictionary] = []
+## Each car's drawn pose this frame (_pose), the same dictionaries every frame.
+var _poses: Array[Dictionary] = []
 var hud: ArenaHud
 var input: RaceInput
 var pause_ui: Control
@@ -525,7 +527,7 @@ func _process(dt: float) -> void:
 			var steps := 0
 			while acc >= DT and steps < MAX_STEPS:
 				for i in arena.cars.size():
-					_previous[i] = _capture(arena.cars[i])
+					_capture_into(_previous[i], arena.cars[i])
 				arena.step(DT)
 				acc -= DT
 				steps += 1
@@ -561,7 +563,17 @@ func _process(dt: float) -> void:
 
 # ------------------------------------------------------------------ weapons
 func _capture(c: ArenaCar) -> Dictionary:
-	return {"x": c.x, "z": c.z, "h": c.h, "hop": c.hop, "wreck_t": c.wreck_t}
+	return _capture_into({}, c)
+
+
+## Written into the car's own dictionary every step: no allocation.
+static func _capture_into(out: Dictionary, c: ArenaCar) -> Dictionary:
+	out.x = c.x
+	out.z = c.z
+	out.h = c.h
+	out.hop = c.hop
+	out.wreck_t = c.wreck_t
+	return out
 
 
 ## Car `i` drawn `alpha` of the way from its previous step to its latest;
@@ -569,16 +581,27 @@ func _capture(c: ArenaCar) -> Dictionary:
 func _pose(i: int, alpha: float) -> Dictionary:
 	var c: ArenaCar = arena.cars[i]
 	var before: Dictionary = _previous[i]
+	# One dictionary per car, reused every frame; cleared means "the state".
+	while _poses.size() <= i:
+		_poses.append({})
+	var out: Dictionary = _poses[i]
 	if before.is_empty() or (float(before.wreck_t) > 0.0 and c.wreck_t <= 0.0) \
 			or Vector2(float(before.x), float(before.z)).distance_to(c.at()) > 10.0:
-		return {}
-	return {"x": lerpf(float(before.x), c.x, alpha), "z": lerpf(float(before.z), c.z, alpha),
-		"h": lerp_angle(float(before.h), c.h, alpha), "hop": lerpf(float(before.hop), c.hop, alpha)}
+		out.clear()
+		return out
+	out.x = lerpf(float(before.x), c.x, alpha)
+	out.z = lerpf(float(before.z), c.z, alpha)
+	out.h = lerp_angle(float(before.h), c.h, alpha)
+	out.hop = lerpf(float(before.hop), c.hop, alpha)
+	return out
 
 
 ## Hand the square's weapons to the pools, each drawn back along its flight
 ## by the part of a step the cars have not reached yet.
 func _draw_weapons(alpha: float) -> void:
+	if arena.projs.is_empty() and arena.mines.is_empty() and arena.domes.is_empty():
+		effects.world_units = FxVisual.NO_UNITS
+		return
 	var lag := (1.0 - alpha) * DT
 	var units: Array = []
 	for p: Dictionary in arena.projs:

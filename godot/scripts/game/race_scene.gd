@@ -76,6 +76,9 @@ var _poses: Array[Dictionary] = []
 ## Cleared at the start of every _process(): a pose never outlives its frame,
 ## even when tests drive _process() several times in one engine frame.
 var _poses_fresh := false
+## Landmark reverb for the audio mix, and seconds until it is looked up again.
+var _space := 0.0
+var _space_clock := 0.0
 var _poses_acc := NAN
 var cd_t := 0.0
 var cd_n := 4
@@ -794,10 +797,13 @@ func frame_poses() -> Array[Dictionary]:
 	if not _poses_fresh or acc != _poses_acc or _poses.size() != race.cars.size():
 		_poses_fresh = true
 		_poses_acc = acc
-		_poses.resize(race.cars.size())
 		var alpha := acc / DT
+		# The same dictionaries every frame, written in place.
+		while _poses.size() < race.cars.size():
+			_poses.append({})
+		_poses.resize(race.cars.size())
 		for i in race.cars.size():
-			_poses[i] = RenderPose.sample(_previous_poses[i], race.cars[i], alpha, track.L)
+			RenderPose.sample_into(_poses[i], _previous_poses[i], race.cars[i], alpha, track.L)
 	return _poses
 
 
@@ -868,7 +874,7 @@ func _process(dt: float) -> void:
 				dropped_sim_time += float(plan.dropped)
 				for n in int(plan.steps):
 					for i in race.cars.size():
-						_previous_poses[i] = RenderPose.capture(race.cars[i])
+						RenderPose.capture_into(_previous_poses[i], race.cars[i])
 					race.step(DT)
 					if state == "finish":
 						finish_speed_limit = maxf(6.0, finish_speed_limit - 8.0 * DT)
@@ -931,7 +937,13 @@ func _process(dt: float) -> void:
 		sky.set_rain_ground(rain_at, player_visual.track_tangent)
 	Sfx.listener_pos = cam.global_position
 	if state in ["race", "finish"]:
-		Sfx.set_mix(Sfx.danger_of(player), Sfx.space_near(cam.global_position, props.landmarks))
+		# Reverb from nearby landmarks: a walk over all of them five times a
+		# second (the mix eases over longer than that); danger every frame.
+		_space_clock -= dt
+		if _space_clock <= 0.0:
+			_space_clock = 0.2
+			_space = Sfx.space_near(cam.global_position, props.landmarks)
+		Sfx.set_mix(Sfx.danger_of(player), _space)
 	else:
 		Sfx.set_mix(0.0, 0.0)
 	_section("reflections_sound_mix")
@@ -1279,7 +1291,7 @@ func _online_frame(dt: float) -> void:
 	var steps := 0
 	while acc >= DT and steps < 4:
 		for i in race.cars.size():
-			_previous_poses[i] = RenderPose.capture(race.cars[i])
+			RenderPose.capture_into(_previous_poses[i], race.cars[i])
 		var bytes := PackedByteArray()
 		if net.lockstep.needs_local_input():
 			bytes = net.capture(input.apply) if state == "race" else CarState.Ctrl.new().pack([])

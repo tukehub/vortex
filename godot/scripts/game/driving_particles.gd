@@ -157,15 +157,18 @@ func update(cars: Array, visuals: Dictionary, focus: Vector3, dt: float, running
 		reset()
 		return
 	_idle = false
-	var candidates: Array[CarState] = []
+	# One list, one comparator and one key per wheel, kept between frames.
+	var candidates := _candidates
+	candidates.clear()
 	for c: CarState in cars:
 		var visual: CarVisual = visuals.get(c)
 		if is_instance_valid(visual) and visual.is_visible_in_tree() and c.wreck_t <= 0.0 and not c.finished and visual.global_position.distance_squared_to(focus) < 65.0 * 65.0:
 			candidates.append(c)
-	candidates.sort_custom(func(a: CarState, b: CarState):
-		if a.is_player != b.is_player:
-			return a.is_player
-		return (visuals[a] as CarVisual).global_position.distance_squared_to(focus) < (visuals[b] as CarVisual).global_position.distance_squared_to(focus))
+	if candidates.size() > 1:
+		_sort_visuals = visuals
+		_sort_focus = focus
+		candidates.sort_custom(_by_priority)
+		_sort_visuals = {}
 	_update_trails(candidates, visuals, dt)
 	for kind in KINDS:
 		for slot: Dictionary in pools[kind]:
@@ -183,14 +186,14 @@ func update(cars: Array, visuals: Dictionary, focus: Vector3, dt: float, running
 				"spray": active = grounded and moving and wet
 				"scrape": active = grounded and moving and c.scrape > 0.3
 				"debris": active = grounded and moving and c.scrape > 0.72 and c.is_player and int(Quality.p.driving_cars) == 3
-			if kind in ["scrape", "debris"] and c is ArenaCar and not contacts.has(c):
+			if (kind == "scrape" or kind == "debris") and c is ArenaCar and not contacts.has(c):
 				continue
 			if not active:
 				continue
 			var visual: CarVisual = visuals[c]
-			for side in ([-1, 1] if kind in ["smoke", "spray"] else [0]):
+			for side: int in (BOTH_WHEELS if kind == "smoke" or kind == "spray" else BODY):
 				var pose := _source_pose(kind, c, visual, side, contacts)
-				_claim(kind, "%d:%d" % [c.id, side], pose)
+				_claim(kind, _key(c.id, side), pose)
 			cars_used += 1
 			if cars_used >= int(Quality.p.driving_cars):
 				break
@@ -200,6 +203,30 @@ func update(cars: Array, visuals: Dictionary, focus: Vector3, dt: float, running
 				emitter.emitting = false
 				slot.tail = maxf(0.0, float(slot.tail) - dt)
 				emitter.visible = slot.tail > 0.0
+
+const BOTH_WHEELS: Array[int] = [-1, 1]
+const BODY: Array[int] = [0]
+var _candidates: Array[CarState] = []
+var _sort_visuals := {}
+var _sort_focus := Vector3.ZERO
+## A method, not a lambda kept in a member: a lambda stored on the object
+## it captures is a reference cycle, and this object would never be freed.
+func _by_priority(a: CarState, b: CarState) -> bool:
+	if a.is_player != b.is_player:
+		return a.is_player
+	return (_sort_visuals[a] as CarVisual).global_position.distance_squared_to(_sort_focus) < (_sort_visuals[b] as CarVisual).global_position.distance_squared_to(_sort_focus)
+## "id:side" per emitter source, built once each.
+var _keys := {}
+
+
+func _key(id: int, side: int) -> String:
+	var k := id * 4 + side + 1
+	var text: String = _keys.get(k, "")
+	if text.is_empty():
+		text = "%d:%d" % [id, side]
+		_keys[k] = text
+	return text
+
 
 func _source_pose(kind: String, c: CarState, visual: CarVisual, side: int, contacts: Dictionary) -> Transform3D:
 	if kind == "exhaust":

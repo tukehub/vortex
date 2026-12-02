@@ -68,6 +68,28 @@ var _mm_min := Vector2.ZERO
 var _route_guide: RouteGuide
 var _corner_caption: Label
 var _corner_panel: PanelContainer
+## What the text fields last showed: strings are only rebuilt on a change.
+var _shown_place := -1
+var _shown_cars := -1
+var _shown_lap := -2
+var _shown_laps := -1
+var _shown_clock := -1.0
+var _shown_kmh := -1
+var _laid_left := false
+var _laid_width := -1.0
+var _gauge_key := Vector2(-1.0, -1.0)
+var _corner_s := INF
+var _corner_laps := -1
+var _corner_ms := 0
+## The standings' three reusable rows, and the finished flag each shows.
+var _board_rows: Array[BoardRow] = []
+var _board_finished: Array[bool] = []
+## Seconds until the item hint is looked up again.
+const HINT_INTERVAL := 0.05
+var _hint_t := 0.0
+var _slot_count_seen := -1
+var _slot_types_seen: Array[String] = []
+var _slot_ammo_seen: Array[int] = []
 
 
 func animate_pickup(kind: String, index: int) -> void:
@@ -465,11 +487,15 @@ func _process(dt: float) -> void:
 		return
 	# Put short feedback above the steering thumb, opposite the item stack.
 	# Bounded wrapping prevents long explanations covering the driving controls.
-	_feed.position = Vector2(size.x - 380.0 if Settings.left_handed else 20.0, 330)
-	_inventory.offset_left = -70 if Settings.left_handed else -166
-	_inventory.offset_right = 166 if Settings.left_handed else 70
-	_slot_name.offset_left = _inventory.offset_left
-	_slot_name.offset_right = _inventory.offset_right
+	# Laid out again only when the hand setting or the screen width changes.
+	if Settings.left_handed != _laid_left or size.x != _laid_width:
+		_laid_left = Settings.left_handed
+		_laid_width = size.x
+		_feed.position = Vector2(size.x - 380.0 if Settings.left_handed else 20.0, 330)
+		_inventory.offset_left = -70 if Settings.left_handed else -166
+		_inventory.offset_right = 166 if Settings.left_handed else 70
+		_slot_name.offset_left = _inventory.offset_left
+		_slot_name.offset_right = _inventory.offset_right
 	# fades
 	if _center_t > 0.0:
 		_center_t -= dt
@@ -487,63 +513,40 @@ func _process(dt: float) -> void:
 	if _flash_a > 0.0:
 		_flash_a = maxf(0.0, _flash_a - dt * 3.0)
 		_flash.color = Color(_flash_col, _flash_a)
-	for ch in _feed.get_children():
-		var ttl := float(ch.get_meta("ttl")) - dt
-		ch.set_meta("ttl", ttl)
-		if ttl <= 0.0:
-			_feed.remove_child(ch)
-			ch.queue_free()
-		elif ttl < 0.4:
-			ch.modulate.a = ttl / 0.4
-	# text
-	_pos.text = str(player.place)
-	_pos_n.text = "/%d" % race.cars.size()
-	var lap := clampi(player.lap + 1, 1, race.laps)
-	_lap.text = Data.t("hud.finished") if player.finished else Data.t("hud.lap", [lap, race.laps])
-	_time.text = Game.fmt_time(player.finish_time if player.finished else race.time)
+	if _feed.get_child_count() > 0:
+		for ch in _feed.get_children():
+			var ttl := float(ch.get_meta("ttl")) - dt
+			ch.set_meta("ttl", ttl)
+			if ttl <= 0.0:
+				_feed.remove_child(ch)
+				ch.queue_free()
+			elif ttl < 0.4:
+				ch.modulate.a = ttl / 0.4
+	# Text: each string is built only when what it shows has changed.
+	if player.place != _shown_place:
+		_shown_place = player.place
+		_pos.text = str(player.place)
+	if race.cars.size() != _shown_cars:
+		_shown_cars = race.cars.size()
+		_pos_n.text = "/%d" % race.cars.size()
+	var lap := -1 if player.finished else clampi(player.lap + 1, 1, race.laps)
+	if lap != _shown_lap or race.laps != _shown_laps:
+		_shown_lap = lap
+		_shown_laps = race.laps
+		_lap.text = Data.t("hud.finished") if player.finished else Data.t("hud.lap", [lap, race.laps])
+	var clock := player.finish_time if player.finished else race.time
+	if clock != _shown_clock:
+		_shown_clock = clock
+		_time.text = Game.fmt_time(clock)
 	_update_corner_caption()
-	_speed.text = str(roundi(absf(player.v) * 3.6))
-	# standings: only the car ahead, you and the car behind
-	_board_cars = neighbours(race.order, player)
-	var key := ""
-	for c in _board_cars:
-		key += str(c.id) + ("f" if c.finished else "") + ","
-	if key != _board_key:
-		_board_key = key
-		_board_gaps.clear()
-		for ch in _board.get_children():
-			_board.remove_child(ch)
-			ch.queue_free()
-		for c in _board_cars:
-			var place := race.order.find(c) + 1
-			var mine := c == player
-			var row := HBoxContainer.new()
-			row.add_theme_constant_override("separation", 6)
-			row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			var n := _shadowed(UiTheme.label(str(place), 23, UiTheme.CYAN if mine else UiTheme.TEXT, false))
-			n.custom_minimum_size.x = 24
-			row.add_child(n)
-			var dot := ColorRect.new()
-			dot.color = c.color
-			dot.custom_minimum_size = Vector2(8, 8)
-			dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-			row.add_child(dot)
-			var nm := _shadowed(UiTheme.label(c.name + (" ✓" if c.finished else ""), 23, UiTheme.CYAN if mine else UiTheme.TEXT))
-			nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			nm.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-			row.add_child(nm)
-			var gap := _shadowed(UiTheme.label("", 20, UiTheme.CYAN if mine else UiTheme.TEXT, false, HORIZONTAL_ALIGNMENT_RIGHT))
-			gap.custom_minimum_size.x = 70
-			row.add_child(gap)
-			_board_gaps.append(gap)
-			_board.add_child(row)
-	for i in mini(_board_cars.size(), _board_gaps.size()):
-		_board_gaps[i].text = gap_text(_board_cars[i])
+	var kmh := roundi(absf(player.v) * 3.6)
+	if kmh != _shown_kmh:
+		_shown_kmh = kmh
+		_speed.text = str(kmh)
+	_update_board()
 	_place_gauge()
 	# slots
-	var sk := "slots:"
-	for s in player.slots:
-		sk += s.type + str(s.ammo) + ","
+	var sk := _slots_key()
 	if sk != _slot_key:
 		_slot_key = sk
 		for i in SLOT_N:
@@ -564,26 +567,165 @@ func _process(dt: float) -> void:
 				b.visible = true
 			b.modulate.a = 1.0 if i < player.slots.size() else 0.4
 		_slot_name.text = Data.pw_name(player.slots[0].type).to_upper() if not player.slots.is_empty() else ""
+		_hint_t = 0.0
 	if _hold_index >= 0:
 		_target_hint.text = Data.t("hud.hold_to_drop", roundi(_hold_fraction * 100.0))
 		_target_hint.modulate = UiTheme.CYAN
+		_hint_t = 0.0
 	else:
-		var status := race.item_status(player)
-		_target_hint.text = Feedback.target_hint(race, player, status)
-		_target_hint.modulate = UiTheme.MUTED if bool(status.ready) else UiTheme.AMBER
+		# What the first item would do now (a target in range, a cooldown):
+		# 20 times a second, and at once when the items change.
+		_hint_t -= dt
+		if _hint_t <= 0.0:
+			_hint_t = HINT_INTERVAL
+			var status := race.item_status(player)
+			_target_hint.text = Feedback.target_hint(race, player, status)
+			_target_hint.modulate = UiTheme.MUTED if bool(status.ready) else UiTheme.AMBER
 	_mm_dots.queue_redraw()
-	_gauge.queue_redraw()
+	# The health bar under the speed: redrawn when health or the shield change.
+	var gauge_key := Vector2(player.health / maxf(player.max_hp, 1.0), 1.0 if player.shield_t > 0.0 else 0.0)
+	if gauge_key != _gauge_key:
+		_gauge_key = gauge_key
+		_gauge.queue_redraw()
 	# Frame times are for development builds only.
 	if OS.is_debug_build() and (Settings.show_fps or diagnostic_fps):
 		_fps.text = Data.t("hud.fps", [Game.frame_ms_avg, Game.frame_ms_max, Engine.get_frames_per_second()])
-	else:
+	elif not _fps.text.is_empty():
 		_fps.text = ""
+
+
+## The power-up slots as one comparable key (type and ammo of each).
+func _slots_key() -> String:
+	if player.slots.size() == _slot_count_seen:
+		var same := true
+		for i in player.slots.size():
+			var s: Dictionary = player.slots[i]
+			if s.type != _slot_types_seen[i] or int(s.ammo) != _slot_ammo_seen[i]:
+				same = false
+				break
+		if same:
+			return _slot_key
+	_slot_count_seen = player.slots.size()
+	_slot_types_seen.resize(_slot_count_seen)
+	_slot_ammo_seen.resize(_slot_count_seen)
+	var sk := "slots:"
+	for i in player.slots.size():
+		var s: Dictionary = player.slots[i]
+		_slot_types_seen[i] = str(s.type)
+		_slot_ammo_seen[i] = int(s.ammo)
+		sk += str(s.type) + str(s.ammo) + ","
+	return sk
+
+
+## Standings: only the car ahead, you and the car behind. Three rows are
+## built once and reused: an overtake re-labels them, and a row the list
+## does not need (first or last place) is taken out of the list, not freed.
+func _update_board() -> void:
+	var at := race.order.find(player)
+	var first := maxi(0, at - 1)
+	var last := mini(race.order.size() - 1, at + 1) if at >= 0 else -1
+	var changed := _board_cars.size() != last - first + 1
+	if not changed:
+		for k in _board_cars.size():
+			var c: CarState = race.order[first + k]
+			if c != _board_cars[k] or c.finished != _board_finished[k]:
+				changed = true
+				break
+	if changed:
+		_board_cars.clear()
+		_board_finished.clear()
+		for k in range(first, last + 1):
+			_board_cars.append(race.order[k])
+			_board_finished.append(race.order[k].finished)
+		_board_gaps.clear()
+		while _board_rows.size() < _board_cars.size():
+			_board_rows.append(_board_row())
+		for k in _board_rows.size():
+			var row: BoardRow = _board_rows[k]
+			var wanted := k < _board_cars.size()
+			if wanted and row.root.get_parent() == null:
+				_board.add_child(row.root)
+			elif not wanted and row.root.get_parent() != null:
+				_board.remove_child(row.root)
+			if not wanted:
+				continue
+			_board.move_child(row.root, k)
+			var c := _board_cars[k]
+			var mine := c == player
+			var tone := UiTheme.CYAN if mine else UiTheme.TEXT
+			row.place.text = str(first + k + 1)
+			row.dot.color = c.color
+			row.name.text = c.name + (" ✓" if c.finished else "")
+			for l: Label in [row.place, row.name, row.gap]:
+				l.add_theme_color_override("font_color", tone)
+			row.metres = 0x7fffffff
+			_board_gaps.append(row.gap)
+		_board_key = ""
+		for c in _board_cars:
+			_board_key += str(c.id) + ("f" if c.finished else "") + ","
+	# Gaps move every frame; the text changes only with the whole metre.
+	for k in _board_cars.size():
+		var row: BoardRow = _board_rows[k]
+		var c := _board_cars[k]
+		var metres := 0x7ffffffe if c == player else roundi(c.progress - player.progress)
+		if metres != row.metres:
+			row.metres = metres
+			row.gap.text = gap_text(c)
+
+
+class BoardRow:
+	var root: HBoxContainer
+	var place: Label
+	var dot: ColorRect
+	var name: Label
+	var gap: Label
+	var metres := 0x7fffffff
+
+
+func _board_row() -> BoardRow:
+	var r := BoardRow.new()
+	r.root = HBoxContainer.new()
+	r.root.add_theme_constant_override("separation", 6)
+	r.root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	r.place = _shadowed(UiTheme.label("", 23, UiTheme.TEXT, false))
+	r.place.custom_minimum_size.x = 24
+	r.root.add_child(r.place)
+	r.dot = ColorRect.new()
+	r.dot.custom_minimum_size = Vector2(8, 8)
+	r.dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	r.dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	r.root.add_child(r.dot)
+	r.name = _shadowed(UiTheme.label("", 23, UiTheme.TEXT))
+	r.name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	r.name.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	r.root.add_child(r.name)
+	r.gap = _shadowed(UiTheme.label("", 20, UiTheme.TEXT, false, HORIZONTAL_ALIGNMENT_RIGHT))
+	r.gap.custom_minimum_size.x = 70
+	r.root.add_child(r.gap)
+	return r
+
+
+func _notification(what: int) -> void:
+	# Rows taken out of the list are not in the tree: free them with the HUD.
+	if what == NOTIFICATION_PREDELETE:
+		for row: BoardRow in _board_rows:
+			if is_instance_valid(row.root) and row.root.get_parent() == null:
+				row.root.free()
+		_board_rows.clear()
 
 
 func _update_corner_caption() -> void:
 	_corner_panel.visible = race.started and not player.finished
 	if not _corner_panel.visible:
 		return
+	# The next bend is looked up again after 4 m of travel, a quarter of a
+	# second, or a change of laps; in between the caption stands.
+	var now := Time.get_ticks_msec()
+	if absf(player.s - _corner_s) < 4.0 and race.laps == _corner_laps and now - _corner_ms < 250:
+		return
+	_corner_s = player.s
+	_corner_laps = race.laps
+	_corner_ms = now
 	var corner := _route_guide.next(player.s, clampf(absf(player.v) * 3.0 + 40.0, 90.0, 200.0))
 	if corner.is_empty():
 		_corner_caption.text = Data.t("hud.corner.straight")

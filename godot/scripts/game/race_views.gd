@@ -44,6 +44,9 @@ func setup(cam: ChaseCam, player_visual: CarVisual, layer: Node) -> void:
 	viewport.size = Vector2i(256, 64)
 	viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	viewport.positional_shadow_atlas_size = 0
+	# A 256 x 64 picture: meshes may drop to coarser LODs than the main
+	# view's without a visible change (weapons and cars stay drawn).
+	viewport.mesh_lod_threshold = 4.0
 	add_child(viewport)
 	viewport.world_3d = get_viewport().world_3d
 	rear = Camera3D.new()
@@ -174,6 +177,12 @@ func _toggle_mirror() -> void:
 func update_pose(c: CarState, pose: Dictionary, _dt: float) -> void:
 	if not enabled:
 		return
+	# The mirror renders one frame in `mirror_interval`: the rear camera is
+	# placed only for those, not on the frames in between.
+	_mirror_frames += 1
+	if _mirror_frames < int(Quality.p.mirror_interval):
+		return
+	_mirror_frames = 0
 	var s := race_camera.track.geo(float(pose.get("s", c.s)), int(pose.get("via", c.via)))
 	var d := float(pose.get("d", c.d))
 	var yaw := float(pose.get("yaw", c.yaw))
@@ -184,7 +193,4 @@ func update_pose(c: CarState, pose: Dictionary, _dt: float) -> void:
 	var backwards := Vector3(sin(psi), -tangent.y, -cos(psi)).normalized()
 	rear.global_position = p
 	rear.look_at(p + backwards * 30.0, Vector3.UP)
-	_mirror_frames += 1
-	if _mirror_frames >= int(Quality.p.mirror_interval):
-		_mirror_frames = 0
-		viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
+	viewport.render_target_update_mode = SubViewport.UPDATE_ONCE

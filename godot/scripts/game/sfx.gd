@@ -187,6 +187,9 @@ func reset_mix() -> void:
 
 
 func mix_step(dt: float) -> void:
+	# Settled at its targets: the bus effects already say so.
+	if danger == danger_target and space == space_target and _mix_applied:
+		return
 	danger = _ease(danger, danger_target, dt)
 	space = _ease(space, space_target, dt)
 	_apply_mix()
@@ -201,10 +204,14 @@ static func cutoff_for(amount: float) -> float:
 	return CUTOFF_OPEN * pow(CUTOFF_DANGER / CUTOFF_OPEN, clampf(amount, 0.0, 1.0))
 
 
+var _mix_applied := false
+
+
 func _apply_mix() -> void:
 	var world := AudioServer.get_bus_index("World")
 	if world < 0 or _lowpass == null:
 		return
+	_mix_applied = true
 	_lowpass.cutoff_hz = cutoff_for(danger)
 	_reverb.wet = REVERB_WET * space
 	# Effects off when they would do nothing: phones pay for every one.

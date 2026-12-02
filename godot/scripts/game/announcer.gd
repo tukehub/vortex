@@ -48,6 +48,7 @@ var _current_prio := -1
 var output := true
 ## Every line started, for tests: [key, clock].
 var said: Array = []
+const SAID_KEEP := 64
 
 
 func _ready() -> void:
@@ -153,6 +154,10 @@ func _start(key: String) -> void:
 	_said_at[key] = _clock
 	_busy_until = _clock + s.get_length() + GAP
 	said.append([key, _clock])
+	# A log for tests and diagnostics, not a history: the last lines only,
+	# so a session of many races does not keep every line ever said.
+	if said.size() > SAID_KEEP:
+		said = said.slice(said.size() - SAID_KEEP)
 
 
 func _exit_tree() -> void:

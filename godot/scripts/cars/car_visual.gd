@@ -550,7 +550,7 @@ func _strip_caliper(w: MeshInstance3D) -> Dictionary:
 	var mesh := w.mesh as ArrayMesh
 	if mesh == null:
 		return {}
-	var key := mesh.get_instance_id()
+	var key: Variant = _mesh_key(mesh, _wheel_cache)
 	if not _wheel_cache.has(key):
 		var trim := -1
 		for i in mesh.get_surface_count():
@@ -566,7 +566,7 @@ func _strip_caliper(w: MeshInstance3D) -> Dictionary:
 					continue
 				stripped.add_surface_from_arrays(mesh.surface_get_primitive_type(i), mesh.surface_get_arrays(i))
 				stripped.surface_set_material(stripped.get_surface_count() - 1, mesh.surface_get_material(i))
-			_wheel_cache[key] = {"mesh": stripped, "arrays": mesh.surface_get_arrays(trim)}
+			_wheel_cache[key] = {"mesh": stripped, "arrays": mesh.surface_get_arrays(trim), "source": weakref(mesh)}
 	var entry: Dictionary = _wheel_cache[key]
 	if entry.is_empty():
 		return {}
@@ -629,9 +629,27 @@ static func set_wet(w: float) -> void:
 		m.set_shader_parameter("wetness", clampf(w, 0.0, 1.0))
 
 
+## A cache key for `mesh` that is the same every race: its resource path
+## (a car model's meshes are reloaded for each race, with new instance ids).
+## A mesh without one is keyed by its instance id, and entries whose mesh is
+## gone are dropped first: keyed by id alone, these caches gained a stripped
+## wheel mesh and its arrays every race and never let go.
+static func _mesh_key(mesh: Mesh, cache: Dictionary) -> Variant:
+	if not mesh.resource_path.is_empty():
+		return mesh.resource_path
+	for k in cache.keys():
+		if k is int and not is_instance_id_valid(k):
+			cache.erase(k)
+		elif k is String and (k as String).begins_with("#"):
+			var id := int((k as String).substr(1).get_slice(":", 0))
+			if not is_instance_id_valid(id):
+				cache.erase(k)
+	return mesh.get_instance_id() if cache == _wheel_cache else "#%d" % mesh.get_instance_id()
+
+
 # ------------------------------------------------------------------ lamps
 static func _surface_bounds(mesh: Mesh, surface: int) -> AABB:
-	var key := "%d:%d" % [mesh.get_instance_id(), surface]
+	var key := "%s:%d" % [str(_mesh_key(mesh, _lamp_bounds)), surface]
 	if not _lamp_bounds.has(key):
 		var verts: PackedVector3Array = mesh.surface_get_arrays(surface)[Mesh.ARRAY_VERTEX]
 		var box := AABB(verts[0], Vector3.ZERO)
