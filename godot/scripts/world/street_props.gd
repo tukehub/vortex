@@ -173,7 +173,7 @@ func _make_materials() -> void:
 	_lamp.emission_enabled = true
 	_lamp.emission = Color(0.05, 1.0, 0.35)
 	_lamp.emission_energy_multiplier = 1.8
-	# Props._box winds its faces for a cull-free material, like the body's.
+	# The shared fixture mesh uses the same winding as the cull-free body.
 	_lamp.cull_mode = BaseMaterial3D.CULL_DISABLED
 	_glass.cull_mode = BaseMaterial3D.CULL_DISABLED
 

@@ -129,8 +129,8 @@ func _ready() -> void:
 	check(fx._wrecks.slots.all(func(unit: WreckPool.Slot) -> bool: return unit.active) and fx._wrecks.slots.any(func(unit: WreckPool.Slot) -> bool: return unit.target == scene.cars[FxVisual.WRECK_POOL]), "a wreck beyond the pool takes over the oldest fire")
 	scene.cars[1].global_position += Vector3(5.0, 0.0, 0.0)
 	fx._process(0.1)
-	var riding: Dictionary = fx._wrecks.slots.filter(func(unit: WreckPool.Slot) -> bool: return unit.target == scene.cars[1])[0]
-	check((riding.root as Node3D).global_position.is_equal_approx(scene.cars[1].global_position), "the fire rides with the sliding wreck")
+	var riding: WreckPool.Slot = fx._wrecks.slots.filter(func(unit: WreckPool.Slot) -> bool: return unit.target == scene.cars[1])[0]
+	check(riding.root.global_position.is_equal_approx(scene.cars[1].global_position), "the fire rides with the sliding wreck")
 	fx._process(3.0)
 	fx._process(3.0)
 	check(not fx._wrecks.slots.any(func(unit: WreckPool.Slot) -> bool: return unit.active) and fx._flashes.is_empty(), "wreck fires burn out and return to the pool")

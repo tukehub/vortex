@@ -94,4 +94,4 @@ class ShowcaseWorld extends RaceScene:
 	func _ready() -> void:
 		set_process(false)
 		set_physics_process(false)
-		_build_world()
+		await RaceWorld.build(self)

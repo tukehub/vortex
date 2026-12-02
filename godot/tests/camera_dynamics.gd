@@ -142,8 +142,9 @@ func _ready() -> void:
 		a.follow(c, STEP)
 		peak = maxf(peak, a.kick.length())
 	check(peak < 1.2, "stacked blows cannot throw the camera off the car")
-	a.add_kick(Vector2.ZERO, 1.0)
-	check(is_finite(a._kick_v.x) and a._kick_v.y > 0.0, "a blow without a direction still kicks")
+	still.add_kick(Vector2.ZERO, 1.0)
+	still.follow(c, STEP)
+	check(is_finite(still.kick.x) and still.kick.y > 0.0, "a blow without a direction still kicks")
 	for one in [still, a, b, left]:
 		one.free()
 	c = car()

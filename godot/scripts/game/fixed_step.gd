@@ -6,6 +6,9 @@ extends RefCounted
 
 const DT := 1.0 / 60.0
 const MAX_STEPS := 3
+const FINISH_SLOW_SCALE := 0.3
+const FINISH_SLOW_HOLD := 0.7
+const FINISH_SLOW_EASE := 0.5
 
 var debt := 0.0
 var dropped := 0.0
@@ -32,5 +35,5 @@ func arena_ticks(elapsed: float) -> int:
 
 ## Slow motion at the end of a race or round, then a smooth return to full speed.
 static func finish_scale(since: float) -> float:
-	var back := clampf((since - 0.7) / 0.5, 0.0, 1.0)
-	return lerpf(0.3, 1.0, back * back * (3.0 - 2.0 * back))
+	var back := clampf((since - FINISH_SLOW_HOLD) / FINISH_SLOW_EASE, 0.0, 1.0)
+	return lerpf(FINISH_SLOW_SCALE, 1.0, back * back * (3.0 - 2.0 * back))

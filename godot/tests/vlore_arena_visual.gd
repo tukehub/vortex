@@ -49,7 +49,7 @@ func _process(_dt: float) -> void:
 		scene.cam.global_position = view.eye
 		scene.cam.look_at(view.at, Vector3.UP)
 	else:
-		scene._follow_camera(0.016)
+		scene.cam.follow(scene.player, 0.016)
 	if frame % 12 == 11:
 		DirAccess.make_dir_recursive_absolute("user://shots")
 		var path := "user://shots/arena_%s_%s.png" % [str(Game.race_opts.city), view.name]
