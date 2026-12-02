@@ -20,7 +20,6 @@ extends RozafaCastle
 const BERAT_DATA := "res://assets/cities/berat/castle.json"
 const BRICK := Color("#b4674c")
 const LIMESTONE := Color("#d9d2c4")
-const LIMESTONE_DARK := Color("#bdb4a3")
 
 var churches := 0
 var domes := 0
@@ -77,23 +76,6 @@ func build(terrain: Terrain) -> bool:
 	flag_top = Vector3(f.x, _ground(f) + 9.6, f.y)
 	_flag(flag_top)
 	return true
-
-
-## A tower's footprint: a square turned to the wall, or a 12-sided round one.
-func _tower_ring(c: Vector2, out: Vector2, size: float, round_tower: bool) -> PackedVector2Array:
-	var ring := PackedVector2Array()
-	if round_tower:
-		for k in 12:
-			var a := -TAU * k / 12.0
-			ring.append(c + Vector2(cos(a), sin(a)) * size * 0.5)
-		return ring
-	var side := Vector2(-out.y, out.x)
-	var h := size * 0.5
-	for p in [c - side * h - out * h, c - side * h + out * h, c + side * h + out * h, c + side * h - out * h]:
-		ring.append(p)
-	if _signed_area(ring) < 0.0:
-		ring.reverse()
-	return ring
 
 
 ## An open run of wall following the ground: both faces, the wall-walk and

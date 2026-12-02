@@ -58,7 +58,6 @@ var body: MeshInstance3D
 var wheels: Dictionary = {}  # lowercase simulation key -> Node3D axle pivot
 var mat_paint: StandardMaterial3D
 var sport_paint: ShaderMaterial
-var mat_rear: StandardMaterial3D
 var mat_front: StandardMaterial3D
 ## Public model lamps (car_lamp.gdshader); null on the atlas model.
 var lamp_front: ShaderMaterial
@@ -528,17 +527,6 @@ func _front() -> StandardMaterial3D:
 		mat_front.emission = Color(0.9, 0.95, 1.0)
 		mat_front.emission_energy_multiplier = 1.1
 	return mat_front
-
-
-func _rear() -> StandardMaterial3D:
-	if mat_rear == null:
-		mat_rear = StandardMaterial3D.new()
-		mat_rear.albedo_color = Color(0.5, 0.03, 0.03)
-		mat_rear.roughness = 0.25
-		mat_rear.emission_enabled = true
-		mat_rear.emission = Color(1.0, 0.08, 0.03)
-		mat_rear.emission_energy_multiplier = 0.65
-	return mat_rear
 
 
 # ------------------------------------------------------------------ wheels
@@ -1126,9 +1114,6 @@ func _animate(c: CarState, dt: float, lateral_accel: float, full_lock := -1.0) -
 	if braking != braking_now:
 		braking_now = braking
 		_update_lamps()
-	if mat_rear:
-		var base := 0.9 if night > 0.3 else 0.65
-		mat_rear.emission_energy_multiplier = 3.5 if braking else base
 	if sport_paint:
 		sport_paint.set_shader_parameter("brake_light", 1.0 if (c.braking or c.v < -0.1) else (0.2 if night > 0.3 else 0.0))
 	for jet in nitro_jets:

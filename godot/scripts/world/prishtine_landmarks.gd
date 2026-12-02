@@ -29,7 +29,6 @@ const METAL := Color("#3c4043")
 const GLASS := Color("#2d3843")
 const LEAD := Color("#7e878b")
 const ROOF := Color("#ffffff")
-const NEWBORN_YELLOW := Color("#f3c20f")
 const SIGN_RED := Color("#e0262f")
 
 var _terrain: Terrain
@@ -90,11 +89,7 @@ func _commit(id: String) -> void:
 
 
 func _ground(x: float, z: float) -> float:
-	var parent := get_parent() as Node3D
-	if _terrain == null or parent == null:
-		return 0.0
-	var world := parent.transform * Vector3(x, 0.0, z)
-	return _terrain.height_at(world.x, world.z) - parent.position.y
+	return LandmarkKit.local_ground(self, _terrain, x, z)
 
 
 ## Height of the race road nearest this landmark, in the local frame; the
@@ -128,11 +123,7 @@ func _high(half: Vector2, c := Vector2.ZERO) -> float:
 
 ## Lowest ground under a rectangle of half size `half` round `c`.
 func _low(half: Vector2, c := Vector2.ZERO) -> float:
-	var g := INF
-	for x: float in [-half.x, 0.0, half.x]:
-		for z: float in [-half.y, 0.0, half.y]:
-			g = minf(g, _ground(c.x + x, c.y + z))
-	return g
+	return LandmarkKit.low_ground(_ground, half, c)
 
 
 func _dome(st: SurfaceTool, c: Vector3, r: float, rise: float, col: Color, segments := 24) -> void:

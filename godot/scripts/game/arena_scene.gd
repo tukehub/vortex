@@ -426,35 +426,9 @@ func _build_ui() -> void:
 	input.inventory_hold_changed.connect(hud.inventory_hold)
 	hud.slot_selected.connect(_select_slot)
 	hud.pause_pressed.connect(toggle_pause)
-	pause_ui = Control.new()
-	pause_ui.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	pause_ui.theme = UiTheme.theme()
-	pause_ui.visible = false
-	pause_ui.process_mode = Node.PROCESS_MODE_ALWAYS
-	layer.add_child(pause_ui)
-	pause_ui.add_child(UiTheme.shade(0.7))
-	var box := UiTheme.panel(22)
-	box.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	box.offset_left = -200
-	box.offset_right = 200
-	box.offset_top = -150
-	box.offset_bottom = 150
-	UiTheme.safe_area(pause_ui).add_child(box)
-	var column := VBoxContainer.new()
-	column.add_theme_constant_override("separation", 12)
-	column.alignment = BoxContainer.ALIGNMENT_CENTER
-	box.add_child(column)
-	column.add_child(UiTheme.headline(Data.t("pause.title"), 64))
-	var resume := UiTheme.button(Data.t("pause.resume"), UiTheme.CYAN.darkened(0.4))
-	resume.pressed.connect(func() -> void: Sfx.ui_click(); toggle_pause())
-	column.add_child(resume)
-	var quit := UiTheme.button(Data.t("pause.quit"))
-	quit.pressed.connect(func() -> void:
-		Sfx.ui_back()
-		get_tree().paused = false
-		Sfx.stop_loops()
-		Game.goto("menu"))
-	column.add_child(quit)
+	var menu := PauseMenu.build(layer, Vector2(200, 150), toggle_pause)
+	pause_ui = menu.root
+	menu.quit_button(get_tree())
 
 
 func _select_slot(index: int) -> void:
@@ -562,10 +536,6 @@ func _process(dt: float) -> void:
 
 
 # ------------------------------------------------------------------ weapons
-func _capture(c: ArenaCar) -> Dictionary:
-	return _capture_into({}, c)
-
-
 ## Written into the car's own dictionary every step: no allocation.
 static func _capture_into(out: Dictionary, c: ArenaCar) -> Dictionary:
 	out.x = c.x
@@ -649,15 +619,8 @@ func _kick_camera(direction: Vector2, amount: float) -> void:
 
 func _engine_audio() -> void:
 	var alive := player.wreck_t <= 0.0 and state != "over"
-	var ratio := clampf(absf(player.v) / (float(player.def.vmax) * Arena.SPEED), 0.0, 1.3)
-	if not alive:
-		Sfx.set_loop("engine_loop", "Engine", 0.0)
-		Sfx.set_loop("engine_idle_loop", "Engine", 0.0)
-	else:
-		Sfx.set_loop("engine_loop", "Engine", clampf(0.15 + ratio * 0.6, 0.0, 0.8) * (1.0 if player.gas_on else 0.55), 0.7 + ratio * 1.1)
-		Sfx.set_loop("engine_idle_loop", "Engine", clampf(0.4 - ratio * 0.6, 0.0, 0.4), 1.0)
-	Sfx.set_loop("screech_loop", "Tyres", clampf(player.drift * 0.8, 0.0, 0.7) if alive else 0.0, 0.9 + ratio * 0.2)
-	Sfx.set_loop("scrape_loop", "Impacts", clampf(player.scrape * 0.5, 0.0, 0.3), 1.0)
+	var ratio := absf(player.v) / (float(player.def.vmax) * Arena.SPEED)
+	Sfx.vehicle_loops(ratio, player.gas_on, alive, player.drift * 0.8 if alive else 0.0, player.scrape)
 
 
 func _limited(key: String, gap: float) -> bool:

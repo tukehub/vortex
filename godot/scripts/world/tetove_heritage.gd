@@ -86,19 +86,11 @@ func _commit(id: String) -> void:
 
 
 func _ground(x: float, z: float) -> float:
-	var parent := get_parent() as Node3D
-	if _terrain == null or parent == null:
-		return 0.0
-	var world := parent.transform * Vector3(x, 0.0, z)
-	return _terrain.height_at(world.x, world.z) - parent.position.y
+	return LandmarkKit.local_ground(self, _terrain, x, z)
 
 
 func _low(half: Vector2, c := Vector2.ZERO) -> float:
-	var g := INF
-	for x: float in [-half.x, 0.0, half.x]:
-		for z: float in [-half.y, 0.0, half.y]:
-			g = minf(g, _ground(c.x + x, c.y + z))
-	return g
+	return LandmarkKit.low_ground(_ground, half, c)
 
 
 func _high(half: Vector2, c := Vector2.ZERO) -> float:

@@ -11,13 +11,6 @@ extends RefCounted
 ## Dictionaries keep insertion order, which GDScript makes deterministic.
 
 
-## Hash of `obj`'s script variables, leaving out the names in `skip`.
-static func of_object(obj: Object, skip: Array = []) -> int:
-	var buf := StreamPeerBuffer.new()
-	expand(buf, obj, skip)
-	return digest(buf)
-
-
 static func digest(buf: StreamPeerBuffer) -> int:
 	var ctx := HashingContext.new()
 	ctx.start(HashingContext.HASH_SHA256)

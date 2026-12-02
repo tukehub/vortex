@@ -39,11 +39,7 @@ func build(landmark_id: String, terrain: Terrain) -> void:
 
 ## Local height of the ground under local point (x, z); 0 without terrain.
 func _ground(x: float, z: float) -> float:
-	var parent := get_parent() as Node3D
-	if _terrain == null or parent == null:
-		return 0.0
-	var world := parent.transform * Vector3(x, 0.0, z)
-	return _terrain.height_at(world.x, world.z) - parent.position.y
+	return LandmarkKit.local_ground(self, _terrain, x, z)
 
 
 func _tekke() -> void:

@@ -6,6 +6,7 @@ extends RefCounted
 ## texture (red field, black double-headed eagle).
 
 static var _flag: Texture2D
+const FLAG_SHADER := preload("res://shaders/flag_wave.gdshader")
 
 
 static func begin() -> SurfaceTool:
@@ -112,3 +113,33 @@ static func albanian_flag() -> Texture2D:
 	if _flag == null:
 		_flag = load("res://assets/textures/albanian_flag.png")
 	return _flag
+
+
+## Terrain height under local (x, z) of a landmark placed as a child of a
+## Node3D anchor, in that anchor's frame; 0 without terrain or anchor.
+static func local_ground(node: Node, terrain: Terrain, x: float, z: float) -> float:
+	var parent := node.get_parent() as Node3D
+	if terrain == null or parent == null:
+		return 0.0
+	var world := parent.transform * Vector3(x, 0.0, z)
+	return terrain.height_at(world.x, world.z) - parent.position.y
+
+
+## The lowest of `ground` (x, z -> height) over a footprint of half-size
+## `half` centred on `c`: corners, edge middles and centre.
+static func low_ground(ground: Callable, half: Vector2, c := Vector2.ZERO) -> float:
+	var g := INF
+	for x: float in [-half.x, 0.0, half.x]:
+		for z: float in [-half.y, 0.0, half.y]:
+			g = minf(g, float(ground.call(c.x + x, c.y + z)))
+	return g
+
+
+## The Albanian flag on flag_wave.gdshader, waving `wave` hard.
+static func waving_flag_material(wave: float) -> ShaderMaterial:
+	var mat := ShaderMaterial.new()
+	mat.shader = FLAG_SHADER
+	mat.set_shader_parameter("use_tex", true)
+	mat.set_shader_parameter("flag_tex", albanian_flag())
+	mat.set_shader_parameter("wave", wave)
+	return mat

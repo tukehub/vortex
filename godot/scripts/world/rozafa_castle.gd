@@ -145,6 +145,23 @@ func _area(ring: PackedVector2Array) -> float:
 	return absf(_signed_area(ring))
 
 
+## A tower's footprint: a square turned to the wall, or a 12-sided round one.
+func _tower_ring(c: Vector2, out: Vector2, size: float, round_tower: bool) -> PackedVector2Array:
+	var ring := PackedVector2Array()
+	if round_tower:
+		for k in 12:
+			var a := -TAU * k / 12.0
+			ring.append(c + Vector2(cos(a), sin(a)) * size * 0.5)
+		return ring
+	var side := Vector2(-out.y, out.x)
+	var h := size * 0.5
+	for p in [c - side * h - out * h, c - side * h + out * h, c + side * h + out * h, c + side * h - out * h]:
+		ring.append(p)
+	if _signed_area(ring) < 0.0:
+		ring.reverse()
+	return ring
+
+
 func _signed_area(ring: PackedVector2Array) -> float:
 	var a := 0.0
 	for i in ring.size():
@@ -580,11 +597,7 @@ func _flag(at: Vector3) -> void:
 	flag.name = "CastleFlag"
 	flag.mesh = cloth
 	flag.position = at + Vector3(2.6, 7.1, 0)
-	var mat := ShaderMaterial.new()
-	mat.shader = preload("res://shaders/flag_wave.gdshader")
-	mat.set_shader_parameter("use_tex", true)
-	mat.set_shader_parameter("flag_tex", LandmarkKit.albanian_flag())
-	mat.set_shader_parameter("wave", 3.0)
+	var mat := LandmarkKit.waving_flag_material(3.0)
 	flag.material_override = mat
 	flag.visibility_range_end = REACH
 	add_child(flag)

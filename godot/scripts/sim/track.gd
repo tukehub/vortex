@@ -853,14 +853,6 @@ func crossing_join_ahead(s: float, reach: float) -> float:
 	return 0.0
 
 
-## Metres to the next crossing's first nose ahead of `s` (INF when none).
-func to_crossing(s: float) -> float:
-	var best := INF
-	for cr: Dictionary in crossings:
-		best = minf(best, fposmod(float(cr["in"]) * ds - s, L))
-	return best
-
-
 ## Finds the crossings and builds their frames (see `crossings`).
 func _crossing_build() -> void:
 	crossings.clear()

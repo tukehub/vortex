@@ -243,6 +243,20 @@ func _process(dt: float) -> void:
 	haptic_step(dt)
 
 
+## The player's car, both race modes: engine and idle by `ratio` of top
+## speed (silent while wrecked), tyre screech by `slip`, barrier scrape.
+func vehicle_loops(ratio: float, gas_on: bool, alive: bool, slip: float, scrape: float) -> void:
+	var r := clampf(ratio, 0.0, 1.3)
+	if not alive:
+		set_loop("engine_loop", "Engine", 0.0)
+		set_loop("engine_idle_loop", "Engine", 0.0)
+	else:
+		set_loop("engine_loop", "Engine", clampf(0.15 + r * 0.6, 0.0, 0.8) * (1.0 if gas_on else 0.55), 0.7 + r * 1.1)
+		set_loop("engine_idle_loop", "Engine", clampf(0.4 - r * 0.6, 0.0, 0.4), 1.0)
+	set_loop("screech_loop", "Tyres", clampf(slip, 0.0, 0.7), 0.9 + r * 0.2)
+	set_loop("scrape_loop", "Impacts", clampf(scrape * 0.5, 0.0, 0.3), 1.0)
+
+
 # ---------------------------------------------------------------- streams
 
 func stream(name: String) -> AudioStream:

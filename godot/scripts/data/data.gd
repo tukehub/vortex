@@ -41,7 +41,6 @@ const ENV := {
 		"sky_top": "#161d33", "sky_hor": "#5e6584", "ground": "#4a4e5a", "ambient": 0.6, "fog": "#3e445c", "fog_density": 0.0040,
 		"win": 0.95, "lamps": true, "stars": false, "moon": false, "exposure": 1.1, "bloom": 0.95, "wet": true, "rain": false, "snow": true},
 }
-const ENV_ORDER := ["night", "dusk", "sunset", "day", "golden", "rainy", "rain", "snow"]
 
 # ---------------------------------------------------------------- cities
 # Track geometry comes from assets/cities/<id>/ (built by tools/pipeline).

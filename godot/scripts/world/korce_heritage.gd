@@ -64,11 +64,7 @@ func build(landmark_id: String, terrain: Terrain) -> void:
 
 
 func _ground(x: float, z: float) -> float:
-	var parent := get_parent() as Node3D
-	if _terrain == null or parent == null:
-		return 0.0
-	var world := parent.transform * Vector3(x, 0.0, z)
-	return _terrain.height_at(world.x, world.z) - parent.position.y
+	return LandmarkKit.local_ground(self, _terrain, x, z)
 
 
 # ================================================================== the school
@@ -606,11 +602,7 @@ func _flag(at: Vector3) -> void:
 	flag.name = "SchoolFlag"
 	flag.mesh = cloth
 	flag.position = at + Vector3(1.05, 6.7, 0)
-	var mat := ShaderMaterial.new()
-	mat.shader = preload("res://shaders/flag_wave.gdshader")
-	mat.set_shader_parameter("use_tex", true)
-	mat.set_shader_parameter("flag_tex", LandmarkKit.albanian_flag())
-	mat.set_shader_parameter("wave", 3.0)
+	var mat := LandmarkKit.waving_flag_material(3.0)
 	flag.material_override = mat
 	flag.visibility_range_end = 1400.0
 	add_child(flag)

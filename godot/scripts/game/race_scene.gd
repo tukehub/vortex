@@ -544,31 +544,10 @@ func _build_ui() -> void:
 
 
 func _build_pause(layer: CanvasLayer) -> void:
-	pause_ui = Control.new()
-	pause_ui.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	pause_ui.theme = UiTheme.theme()
-	pause_ui.visible = false
-	pause_ui.process_mode = Node.PROCESS_MODE_ALWAYS
-	layer.add_child(pause_ui)
-	pause_ui.add_child(UiTheme.shade(0.7))
-	var safe := UiTheme.safe_area(pause_ui)
-	var box := UiTheme.panel(22)
-	_pause_box = box
-	box.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	box.offset_left = -220
-	box.offset_right = 220
-	box.offset_top = -290
-	box.offset_bottom = 290
-	safe.add_child(box)
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 12)
-	v.alignment = BoxContainer.ALIGNMENT_CENTER
-	box.add_child(v)
-	v.add_child(UiTheme.headline(Data.t("pause.title"), 64))
-	v.add_child(UiTheme.spacer(6))
-	var b_resume := UiTheme.button(Data.t("pause.resume"), UiTheme.CYAN.darkened(0.4))
-	b_resume.pressed.connect(func(): Sfx.ui_click(); toggle_pause())
-	v.add_child(b_resume)
+	var menu := PauseMenu.build(layer, Vector2(220, 290), toggle_pause, 6)
+	pause_ui = menu.root
+	_pause_box = menu.box
+	var v := menu.column
 	var b_controls := UiTheme.button(Data.t("controls.title"))
 	b_controls.pressed.connect(func():
 		_pause_box.hide()
@@ -587,10 +566,8 @@ func _build_pause(layer: CanvasLayer) -> void:
 	var b_restart := UiTheme.button(Data.t("pause.restart"))
 	b_restart.pressed.connect(func(): Sfx.ui_click(); restart())
 	v.add_child(b_restart)
-	var b_quit := UiTheme.button(Data.t("pause.quit"))
-	b_quit.pressed.connect(func(): Sfx.ui_back(); get_tree().paused = false; Sfx.stop_loops(); Game.goto("menu"))
-	v.add_child(b_quit)
-	_build_control_settings(safe)
+	menu.quit_button(get_tree())
+	_build_control_settings(menu.safe)
 
 
 func _build_control_settings(parent: Control) -> void:
@@ -1183,17 +1160,9 @@ func _action_denied(reason: String) -> void:
 
 func _engine_audio(ratio: float, gas_on: bool, alive: bool, scrape: float, dt: float) -> void:
 	var r := clampf(ratio, 0.0, 1.3)
-	if not alive:
-		Sfx.set_loop("engine_loop", "Engine", 0.0)
-		Sfx.set_loop("engine_idle_loop", "Engine", 0.0)
-	else:
-		var load := 1.0 if gas_on else 0.55
-		Sfx.set_loop("engine_loop", "Engine", clampf(0.15 + r * 0.6, 0.0, 0.8) * load, 0.7 + r * 1.1)
-		Sfx.set_loop("engine_idle_loop", "Engine", clampf(0.4 - r * 0.6, 0.0, 0.4), 1.0)
-	Sfx.set_loop("wind_loop", "Tyres", clampf(r - 0.35, 0.0, 0.6), 0.8 + r * 0.4)
 	var tyre_slip := maxf(player.drift * 0.8, (clampf(r * 0.55, 0.0, 0.55) if player.braking else 0.0)) if player and alive else 0.0
-	Sfx.set_loop("screech_loop", "Tyres", clampf(tyre_slip, 0.0, 0.7), 0.9 + r * 0.2)
-	Sfx.set_loop("scrape_loop", "Impacts", clampf(scrape * 0.5, 0.0, 0.3), 1.0)
+	Sfx.vehicle_loops(r, gas_on, alive, tyre_slip, scrape)
+	Sfx.set_loop("wind_loop", "Tyres", clampf(r - 0.35, 0.0, 0.6), 0.8 + r * 0.4)
 	Sfx.set_loop("rain_loop", "Tyres", 0.35 * sky.wet, 1.0)
 
 

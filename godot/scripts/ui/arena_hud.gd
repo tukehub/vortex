@@ -127,21 +127,9 @@ func setup(p_arena: Arena, p_player: ArenaCar) -> void:
 	inventory.add_theme_constant_override("separation", 8)
 	add_child(inventory)
 	for i in SLOT_N:
-		var button := UiTheme.button("")
-		button.custom_minimum_size = Vector2(72, 58)
-		button.expand_icon = true
-		button.add_theme_constant_override("icon_max_width", 40)
+		var button := HudKit.slot_button(inventory, i, slot_selected.emit, _slots, _hold_bars)
 		button.add_theme_stylebox_override("normal", UiTheme.flat(Color(0.02, 0.04, 0.07, 0.65 if i == 0 else 0.48), UiTheme.CYAN if i == 0 else Color(1, 1, 1, 0.3), 12, 2))
-		var index := i
-		button.pressed.connect(func() -> void: slot_selected.emit(index))
 		button.visible = false
-		inventory.add_child(button)
-		_slots.append(button)
-		var hold_bar := ColorRect.new()
-		hold_bar.color = UiTheme.CYAN
-		hold_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		button.add_child(hold_bar)
-		_hold_bars.append(hold_bar)
 	# messages
 	_center = UiTheme.headline("", 96)
 	_center.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
@@ -217,14 +205,9 @@ func pop(text: String) -> void:
 	_pop.text = text
 	_pop.modulate.a = 1.0
 	_pop_t = 1.0
-	_punch(_pop)
+	HudKit.punch(_pop)
 
 
-## A label lands big and settles: points feel like they hit.
-static func _punch(label: Control) -> void:
-	label.pivot_offset = label.size * 0.5
-	label.scale = Vector2.ONE * 1.45
-	label.create_tween().tween_property(label, "scale", Vector2.ONE, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
 func flash(col: Color, alpha := 0.4) -> void:
@@ -233,9 +216,7 @@ func flash(col: Color, alpha := 0.4) -> void:
 
 
 func inventory_hold(index: int, fraction: float) -> void:
-	for i in _hold_bars.size():
-		_hold_bars[i].position = Vector2(4, _slots[i].size.y - 6)
-		_hold_bars[i].size = Vector2(maxf(0.0, _slots[i].size.x - 8) * (fraction if i == index else 0.0), 3)
+	HudKit.hold_bars(_hold_bars, _slots, index, fraction)
 
 
 ## What the text fields last showed (see _process).
@@ -315,9 +296,4 @@ func _process(dt: float) -> void:
 	if _flash_a > 0.0:
 		_flash_a = maxf(0.0, _flash_a - dt * 1.4)
 		_flash.color.a = _flash_a
-	for line in _feed.get_children():
-		var ttl := float(line.get_meta("ttl")) - dt
-		line.set_meta("ttl", ttl)
-		line.modulate.a = clampf(ttl / 0.4, 0.0, 1.0)
-		if ttl <= 0.0:
-			line.queue_free()
+	HudKit.tick_feed(_feed, dt)

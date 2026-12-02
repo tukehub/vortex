@@ -358,11 +358,6 @@ func _flags(q: Vector2) -> int:
 	return _grid[cz * _gw + cx]
 
 
-## Flags at a world point (tests).
-func flags_at(x: float, z: float) -> int:
-	return _flags(Vector2(x, z))
-
-
 func _decode(grid: Dictionary) -> void:
 	_gx0 = float(grid.x0)
 	_gz0 = float(grid.z0)

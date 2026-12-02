@@ -14,7 +14,6 @@ extends Node3D
 ## The figures and period garments are baked by tools/build_independence_bronze.py.
 
 const STONE := Color("#999e9c")
-const STONE_LIGHT := Color(0.50, 0.50, 0.49)
 const BRONZE := Color("#514e42")
 const PLINTH_TOP := 2.1
 const PYLON_TOP := 14.7
@@ -253,11 +252,7 @@ func _flag_poles(c: Vector2, reach: PackedFloat32Array, segs: int, ground: Calla
 	var inst := MultiMeshInstance3D.new()
 	inst.name = "SquareFlags"
 	inst.multimesh = mm
-	var mat := ShaderMaterial.new()
-	mat.shader = preload("res://shaders/flag_wave.gdshader")
-	mat.set_shader_parameter("use_tex", true)
-	mat.set_shader_parameter("flag_tex", LandmarkKit.albanian_flag())
-	mat.set_shader_parameter("wave", 1.6)
+	var mat := LandmarkKit.waving_flag_material(1.6)
 	inst.material_override = mat
 	inst.visibility_range_end = 900.0
 	add_child(inst)

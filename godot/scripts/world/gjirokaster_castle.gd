@@ -85,23 +85,6 @@ func build(terrain: Terrain) -> bool:
 	return true
 
 
-## A tower's footprint: a square turned to the wall, or a 12-sided round one.
-func _tower_ring(c: Vector2, out: Vector2, size: float, round_tower: bool) -> PackedVector2Array:
-	var ring := PackedVector2Array()
-	if round_tower:
-		for k in 12:
-			var a := -TAU * k / 12.0
-			ring.append(c + Vector2(cos(a), sin(a)) * size * 0.5)
-		return ring
-	var side := Vector2(-out.y, out.x)
-	var h := size * 0.5
-	for p in [c - side * h - out * h, c - side * h + out * h, c + side * h + out * h, c + side * h - out * h]:
-		ring.append(p)
-	if _signed_area(ring) < 0.0:
-		ring.reverse()
-	return ring
-
-
 ## Kulla e Sahatit: the footprint as mapped, raised in coursed grey stone
 ## with three string courses, a clock face on each side, an arcaded belfry
 ## and a stone-slab pyramid with a finial.

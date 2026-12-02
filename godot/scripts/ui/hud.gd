@@ -8,8 +8,6 @@ signal slot_selected(index: int)
 signal pause_pressed
 
 const SLOT_N := 3
-const ARC_START := deg_to_rad(135.0)
-const ARC_SWEEP := deg_to_rad(270.0)
 const Feedback = preload("res://scripts/ui/combat_feedback.gd")
 const RouteGuide = preload("res://scripts/sim/route_guide.gd")
 
@@ -305,23 +303,11 @@ func _build() -> void:
 	inventory.add_theme_constant_override("separation", 8)
 	add_child(inventory)
 	for i in SLOT_N:
-		var button := UiTheme.button("")
-		button.custom_minimum_size = Vector2(72, 58)
-		button.expand_icon = true
-		button.add_theme_constant_override("icon_max_width", 40)
+		var button := HudKit.slot_button(inventory, i, slot_selected.emit, _slots, _hold_bars)
 		button.add_theme_font_size_override("font_size", 22)
 		button.add_theme_stylebox_override("normal", UiTheme.glass())
 		button.add_theme_stylebox_override("hover", UiTheme.glass())
 		button.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
-		var index := i
-		button.pressed.connect(func(): slot_selected.emit(index))
-		inventory.add_child(button)
-		_slots.append(button)
-		var hold_bar := ColorRect.new()
-		hold_bar.color = UiTheme.CYAN
-		hold_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		button.add_child(hold_bar)
-		_hold_bars.append(hold_bar)
 		if i == 0:
 			# The selected item: the same glass, a full cyan edge.
 			var selected := UiTheme.glass()
@@ -466,7 +452,7 @@ func pop(text: String) -> void:
 	_pop.text = text
 	_pop.modulate.a = 1.0
 	_pop_t = 1.1
-	ArenaHud._punch(_pop)
+	HudKit.punch(_pop)
 
 
 func flash(col: Color, a := 0.45) -> void:
@@ -477,9 +463,7 @@ func flash(col: Color, a := 0.45) -> void:
 func inventory_hold(index: int, fraction: float) -> void:
 	_hold_index = index
 	_hold_fraction = fraction
-	for i in _hold_bars.size():
-		_hold_bars[i].position = Vector2(4, _slots[i].size.y - 6)
-		_hold_bars[i].size = Vector2(maxf(0.0, _slots[i].size.x - 8) * (fraction if i == index else 0.0), 3)
+	HudKit.hold_bars(_hold_bars, _slots, index, fraction)
 
 
 func _process(dt: float) -> void:
@@ -513,15 +497,7 @@ func _process(dt: float) -> void:
 	if _flash_a > 0.0:
 		_flash_a = maxf(0.0, _flash_a - dt * 3.0)
 		_flash.color = Color(_flash_col, _flash_a)
-	if _feed.get_child_count() > 0:
-		for ch in _feed.get_children():
-			var ttl := float(ch.get_meta("ttl")) - dt
-			ch.set_meta("ttl", ttl)
-			if ttl <= 0.0:
-				_feed.remove_child(ch)
-				ch.queue_free()
-			elif ttl < 0.4:
-				ch.modulate.a = ttl / 0.4
+	HudKit.tick_feed(_feed, dt)
 	# Text: each string is built only when what it shows has changed.
 	if player.place != _shown_place:
 		_shown_place = player.place
