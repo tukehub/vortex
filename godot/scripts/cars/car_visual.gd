@@ -37,8 +37,8 @@ const BRAKE := 3.6
 ## Spot energy of the headlight beams. (A dipped-beam projector texture was
 ## tried: the Mobile renderer draws no light at all through one.)
 const HEADLIGHT_ENERGY := 7.0
-static var _wheel_cache: Dictionary = {}
-static var _lamp_bounds: Dictionary = {}
+const STRIPPED_WHEEL := &"_vortex_stripped_wheel"
+const WHEEL_SOURCE := &"_vortex_wheel_source"
 static var _tyre_materials: Array[ShaderMaterial] = []
 
 var profile: Dictionary
@@ -554,20 +554,20 @@ func _rear() -> StandardMaterial3D:
 ## The public wheels carry the brake caliper inside the spinning wheel mesh
 ## (their "trim" surface). Take it out, so it can stay put while the wheel
 ## turns; returns {name, position, arrays} or {} when there is none. The
-## stripped wheel mesh is cached per source mesh (all six cars share it).
+## The source mesh owns the cached result. Wheel nodes keep it alive while
+## they share the result, so closing the last car releases both meshes.
 func _strip_caliper(w: MeshInstance3D) -> Dictionary:
 	var mesh := w.mesh as ArrayMesh
 	if mesh == null:
 		return {}
-	var key := mesh.get_instance_id()
-	if not _wheel_cache.has(key):
+	if not mesh.has_meta(STRIPPED_WHEEL):
 		var trim := -1
 		for i in mesh.get_surface_count():
 			var m := mesh.surface_get_material(i)
 			if m != null and m.resource_name == "trim":
 				trim = i
 		if trim < 0:
-			_wheel_cache[key] = {}
+			mesh.set_meta(STRIPPED_WHEEL, {})
 		else:
 			var stripped := ArrayMesh.new()
 			for i in mesh.get_surface_count():
@@ -575,10 +575,11 @@ func _strip_caliper(w: MeshInstance3D) -> Dictionary:
 					continue
 				stripped.add_surface_from_arrays(mesh.surface_get_primitive_type(i), mesh.surface_get_arrays(i))
 				stripped.surface_set_material(stripped.get_surface_count() - 1, mesh.surface_get_material(i))
-			_wheel_cache[key] = {"mesh": stripped, "arrays": mesh.surface_get_arrays(trim)}
-	var entry: Dictionary = _wheel_cache[key]
+			mesh.set_meta(STRIPPED_WHEEL, {"mesh": stripped, "arrays": mesh.surface_get_arrays(trim)})
+	var entry: Dictionary = mesh.get_meta(STRIPPED_WHEEL)
 	if entry.is_empty():
 		return {}
+	w.set_meta(WHEEL_SOURCE, mesh)
 	w.mesh = entry.mesh
 	return {"name": String(w.name), "position": w.position, "arrays": entry.arrays}
 
@@ -640,14 +641,14 @@ static func set_wet(w: float) -> void:
 
 # ------------------------------------------------------------------ lamps
 static func _surface_bounds(mesh: Mesh, surface: int) -> AABB:
-	var key := "%d:%d" % [mesh.get_instance_id(), surface]
-	if not _lamp_bounds.has(key):
+	var key := "_vortex_lamp_bounds_%d" % surface
+	if not mesh.has_meta(key):
 		var verts: PackedVector3Array = mesh.surface_get_arrays(surface)[Mesh.ARRAY_VERTEX]
 		var box := AABB(verts[0], Vector3.ZERO)
 		for p in verts:
 			box = box.expand(p)
-		_lamp_bounds[key] = box
-	return _lamp_bounds[key]
+		mesh.set_meta(key, box)
+	return mesh.get_meta(key)
 
 
 func _lamp(rear: bool, mesh: Mesh, surface: int) -> ShaderMaterial:
