@@ -1,0 +1,807 @@
+{
+ "hardware": {
+  "android": false,
+  "cores": 4,
+  "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+  "engine": "4.4.1-stable (official)",
+  "gpu": "",
+  "gpu_vendor": "",
+  "model": "GenericDevice",
+  "os": "Linux",
+  "renderer": "forward_plus",
+  "software_gpu": true
+ },
+ "leak_check": {
+  "nodes": 0,
+  "objects": 122,
+  "orphans": 0,
+  "resources": 0,
+  "static_mb": 20.51
+ },
+ "menu": [
+  {
+   "after": "start",
+   "nodes": 616,
+   "objects": 3826,
+   "orphans": 0,
+   "resources": 299,
+   "static_mb": 125.88
+  },
+  {
+   "after": "race tirane round 0",
+   "nodes": 622,
+   "objects": 4005,
+   "orphans": 0,
+   "resources": 313,
+   "static_mb": 139.74
+  },
+  {
+   "after": "race vlore round 0",
+   "nodes": 622,
+   "objects": 4129,
+   "orphans": 0,
+   "resources": 394,
+   "static_mb": 147.46
+  },
+  {
+   "after": "race shkoder round 0",
+   "nodes": 622,
+   "objects": 4141,
+   "orphans": 0,
+   "resources": 394,
+   "static_mb": 149.54
+  },
+  {
+   "after": "race korce round 0",
+   "nodes": 622,
+   "objects": 4165,
+   "orphans": 0,
+   "resources": 394,
+   "static_mb": 152.61
+  },
+  {
+   "after": "race berat round 0",
+   "nodes": 622,
+   "objects": 4179,
+   "orphans": 0,
+   "resources": 394,
+   "static_mb": 155.37
+  },
+  {
+   "after": "race gjirokaster round 0",
+   "nodes": 622,
+   "objects": 4192,
+   "orphans": 0,
+   "resources": 394,
+   "static_mb": 158.61
+  },
+  {
+   "after": "race tetove round 0",
+   "nodes": 622,
+   "objects": 4213,
+   "orphans": 0,
+   "resources": 394,
+   "static_mb": 161.22
+  },
+  {
+   "after": "race prishtine round 0",
+   "nodes": 622,
+   "objects": 4223,
+   "orphans": 0,
+   "resources": 394,
+   "static_mb": 162.72
+  },
+  {
+   "after": "arena round 0",
+   "nodes": 622,
+   "objects": 4257,
+   "orphans": 0,
+   "resources": 405,
+   "static_mb": 167.25
+  },
+  {
+   "after": "race tirane round 1",
+   "nodes": 622,
+   "objects": 4266,
+   "orphans": 0,
+   "resources": 405,
+   "static_mb": 168.69
+  },
+  {
+   "after": "race vlore round 1",
+   "nodes": 622,
+   "objects": 4278,
+   "orphans": 0,
+   "resources": 405,
+   "static_mb": 170.76
+  },
+  {
+   "after": "race shkoder round 1",
+   "nodes": 622,
+   "objects": 4290,
+   "orphans": 0,
+   "resources": 405,
+   "static_mb": 172.83
+  },
+  {
+   "after": "race korce round 1",
+   "nodes": 622,
+   "objects": 4303,
+   "orphans": 0,
+   "resources": 405,
+   "static_mb": 174.92
+  },
+  {
+   "after": "race berat round 1",
+   "nodes": 622,
+   "objects": 4314,
+   "orphans": 0,
+   "resources": 405,
+   "static_mb": 176.97
+  },
+  {
+   "after": "race gjirokaster round 1",
+   "nodes": 622,
+   "objects": 4331,
+   "orphans": 0,
+   "resources": 405,
+   "static_mb": 179.76
+  },
+  {
+   "after": "race tetove round 1",
+   "nodes": 622,
+   "objects": 4343,
+   "orphans": 0,
+   "resources": 405,
+   "static_mb": 181.83
+  },
+  {
+   "after": "race prishtine round 1",
+   "nodes": 622,
+   "objects": 4354,
+   "orphans": 0,
+   "resources": 405,
+   "static_mb": 183.89
+  },
+  {
+   "after": "arena round 1",
+   "nodes": 622,
+   "objects": 4379,
+   "orphans": 0,
+   "resources": 405,
+   "static_mb": 187.76
+  }
+ ],
+ "scenes": [
+  {
+   "city": "tirane",
+   "created_per_frame": {
+    "max": 83,
+    "mean": 1.19,
+    "median": 1,
+    "min": 1,
+    "n": 596,
+    "p95": 1,
+    "p99": 2
+   },
+   "created_total": 712,
+   "frame_ms": {
+    "max": 113.09,
+    "mean": 16.8,
+    "median": 16.66,
+    "min": 2.68,
+    "n": 596,
+    "p95": 16.74,
+    "p99": 16.84
+   },
+   "frames": 596,
+   "kind": "race",
+   "node_growth": -16,
+   "process_ms": {
+    "max": 848.619,
+    "mean": 28.3,
+    "median": 2.767,
+    "min": 2.391,
+    "n": 596,
+    "p95": 113.062,
+    "p99": 848.619
+   },
+   "static_growth_mb": 0.62
+  },
+  {
+   "city": "vlore",
+   "created_per_frame": {
+    "max": 31,
+    "mean": 1.11,
+    "median": 1,
+    "min": 1,
+    "n": 601,
+    "p95": 1,
+    "p99": 1
+   },
+   "created_total": 666,
+   "frame_ms": {
+    "max": 19.05,
+    "mean": 16.67,
+    "median": 16.67,
+    "min": 13.81,
+    "n": 601,
+    "p95": 16.73,
+    "p99": 17.23
+   },
+   "frames": 601,
+   "kind": "race",
+   "node_growth": -22,
+   "process_ms": {
+    "max": 1892.985,
+    "mean": 118.98,
+    "median": 3.293,
+    "min": 2.55,
+    "n": 601,
+    "p95": 1892.985,
+    "p99": 1892.985
+   },
+   "static_growth_mb": -0.19
+  },
+  {
+   "city": "shkoder",
+   "created_per_frame": {
+    "max": 31,
+    "mean": 1.11,
+    "median": 1,
+    "min": 1,
+    "n": 600,
+    "p95": 1,
+    "p99": 1
+   },
+   "created_total": 663,
+   "frame_ms": {
+    "max": 19.66,
+    "mean": 16.67,
+    "median": 16.66,
+    "min": 13.69,
+    "n": 600,
+    "p95": 16.75,
+    "p99": 16.93
+   },
+   "frames": 600,
+   "kind": "race",
+   "node_growth": -22,
+   "process_ms": {
+    "max": 319.556,
+    "mean": 24.7,
+    "median": 3.443,
+    "min": 2.74,
+    "n": 600,
+    "p95": 319.556,
+    "p99": 319.556
+   },
+   "static_growth_mb": -0.21
+  },
+  {
+   "city": "korce",
+   "created_per_frame": {
+    "max": 31,
+    "mean": 1.21,
+    "median": 1,
+    "min": 1,
+    "n": 601,
+    "p95": 1,
+    "p99": 2
+   },
+   "created_total": 727,
+   "frame_ms": {
+    "max": 22.64,
+    "mean": 16.67,
+    "median": 16.67,
+    "min": 10.75,
+    "n": 601,
+    "p95": 16.73,
+    "p99": 16.82
+   },
+   "frames": 601,
+   "kind": "race",
+   "node_growth": -22,
+   "process_ms": {
+    "max": 184.209,
+    "mean": 16.8,
+    "median": 2.92,
+    "min": 2.34,
+    "n": 601,
+    "p95": 184.209,
+    "p99": 184.209
+   },
+   "static_growth_mb": -0.14
+  },
+  {
+   "city": "berat",
+   "created_per_frame": {
+    "max": 31,
+    "mean": 1.15,
+    "median": 1,
+    "min": 1,
+    "n": 601,
+    "p95": 1,
+    "p99": 1
+   },
+   "created_total": 694,
+   "frame_ms": {
+    "max": 24.29,
+    "mean": 16.67,
+    "median": 16.66,
+    "min": 6.8,
+    "n": 601,
+    "p95": 16.73,
+    "p99": 17.1
+   },
+   "frames": 601,
+   "kind": "race",
+   "node_growth": -22,
+   "process_ms": {
+    "max": 332.996,
+    "mean": 34.72,
+    "median": 3.197,
+    "min": 2.477,
+    "n": 601,
+    "p95": 332.996,
+    "p99": 332.996
+   },
+   "static_growth_mb": -0.22
+  },
+  {
+   "city": "gjirokaster",
+   "created_per_frame": {
+    "max": 31,
+    "mean": 1.17,
+    "median": 1,
+    "min": 1,
+    "n": 601,
+    "p95": 1,
+    "p99": 1
+   },
+   "created_total": 701,
+   "frame_ms": {
+    "max": 17.14,
+    "mean": 16.67,
+    "median": 16.66,
+    "min": 16.19,
+    "n": 601,
+    "p95": 16.73,
+    "p99": 16.81
+   },
+   "frames": 601,
+   "kind": "race",
+   "node_growth": -20,
+   "process_ms": {
+    "max": 796.884,
+    "mean": 45.85,
+    "median": 3.36,
+    "min": 2.309,
+    "n": 601,
+    "p95": 154.552,
+    "p99": 796.884
+   },
+   "static_growth_mb": 1.04
+  },
+  {
+   "city": "tetove",
+   "created_per_frame": {
+    "max": 31,
+    "mean": 1.19,
+    "median": 1,
+    "min": 1,
+    "n": 600,
+    "p95": 1,
+    "p99": 3
+   },
+   "created_total": 715,
+   "frame_ms": {
+    "max": 20.33,
+    "mean": 16.67,
+    "median": 16.67,
+    "min": 12.97,
+    "n": 600,
+    "p95": 16.75,
+    "p99": 16.89
+   },
+   "frames": 600,
+   "kind": "race",
+   "node_growth": -20,
+   "process_ms": {
+    "max": 271.879,
+    "mean": 31.07,
+    "median": 3.367,
+    "min": 2.454,
+    "n": 600,
+    "p95": 271.879,
+    "p99": 271.879
+   },
+   "static_growth_mb": 0.4
+  },
+  {
+   "city": "prishtine",
+   "created_per_frame": {
+    "max": 31,
+    "mean": 1.07,
+    "median": 1,
+    "min": 1,
+    "n": 600,
+    "p95": 1,
+    "p99": 2
+   },
+   "created_total": 641,
+   "frame_ms": {
+    "max": 17.78,
+    "mean": 16.67,
+    "median": 16.67,
+    "min": 15.53,
+    "n": 600,
+    "p95": 16.74,
+    "p99": 17.04
+   },
+   "frames": 600,
+   "kind": "race",
+   "node_growth": -20,
+   "process_ms": {
+    "max": 243.437,
+    "mean": 35.15,
+    "median": 8.704,
+    "min": 2.287,
+    "n": 600,
+    "p95": 243.437,
+    "p99": 243.437
+   },
+   "static_growth_mb": -0.13
+  },
+  {
+   "city": "tirane",
+   "created_per_frame": {
+    "max": 24,
+    "mean": 1.13,
+    "median": 1,
+    "min": 1,
+    "n": 601,
+    "p95": 1,
+    "p99": 5
+   },
+   "created_total": 681,
+   "frame_ms": {
+    "max": 21.96,
+    "mean": 16.67,
+    "median": 16.66,
+    "min": 11.39,
+    "n": 601,
+    "p95": 16.74,
+    "p99": 16.81
+   },
+   "frames": 601,
+   "kind": "arena",
+   "node_growth": -18,
+   "process_ms": {
+    "max": 354.461,
+    "mean": 33.73,
+    "median": 3.74,
+    "min": 2.47,
+    "n": 601,
+    "p95": 354.461,
+    "p99": 354.461
+   },
+   "static_growth_mb": 0.61
+  },
+  {
+   "city": "tirane",
+   "created_per_frame": {
+    "max": 31,
+    "mean": 1.12,
+    "median": 1,
+    "min": 1,
+    "n": 601,
+    "p95": 1,
+    "p99": 1
+   },
+   "created_total": 675,
+   "frame_ms": {
+    "max": 20.0,
+    "mean": 16.67,
+    "median": 16.67,
+    "min": 13.26,
+    "n": 601,
+    "p95": 16.75,
+    "p99": 16.95
+   },
+   "frames": 601,
+   "kind": "race",
+   "node_growth": -21,
+   "process_ms": {
+    "max": 222.832,
+    "mean": 20.71,
+    "median": 3.386,
+    "min": 3.031,
+    "n": 601,
+    "p95": 222.832,
+    "p99": 222.832
+   },
+   "static_growth_mb": -0.1
+  },
+  {
+   "city": "vlore",
+   "created_per_frame": {
+    "max": 31,
+    "mean": 1.13,
+    "median": 1,
+    "min": 1,
+    "n": 600,
+    "p95": 1,
+    "p99": 2
+   },
+   "created_total": 675,
+   "frame_ms": {
+    "max": 17.77,
+    "mean": 16.67,
+    "median": 16.67,
+    "min": 15.56,
+    "n": 600,
+    "p95": 16.74,
+    "p99": 16.8
+   },
+   "frames": 600,
+   "kind": "race",
+   "node_growth": -27,
+   "process_ms": {
+    "max": 459.204,
+    "mean": 18.87,
+    "median": 3.893,
+    "min": 2.552,
+    "n": 600,
+    "p95": 19.865,
+    "p99": 459.204
+   },
+   "static_growth_mb": -0.25
+  },
+  {
+   "city": "shkoder",
+   "created_per_frame": {
+    "max": 31,
+    "mean": 1.05,
+    "median": 1,
+    "min": 1,
+    "n": 601,
+    "p95": 1,
+    "p99": 1
+   },
+   "created_total": 634,
+   "frame_ms": {
+    "max": 20.5,
+    "mean": 16.67,
+    "median": 16.66,
+    "min": 12.86,
+    "n": 601,
+    "p95": 16.75,
+    "p99": 17.01
+   },
+   "frames": 601,
+   "kind": "race",
+   "node_growth": -22,
+   "process_ms": {
+    "max": 100.126,
+    "mean": 14.84,
+    "median": 3.273,
+    "min": 2.435,
+    "n": 601,
+    "p95": 100.126,
+    "p99": 100.126
+   },
+   "static_growth_mb": -0.21
+  },
+  {
+   "city": "korce",
+   "created_per_frame": {
+    "max": 31,
+    "mean": 1.07,
+    "median": 1,
+    "min": 1,
+    "n": 601,
+    "p95": 1,
+    "p99": 1
+   },
+   "created_total": 641,
+   "frame_ms": {
+    "max": 18.54,
+    "mean": 16.67,
+    "median": 16.67,
+    "min": 14.79,
+    "n": 601,
+    "p95": 16.74,
+    "p99": 16.91
+   },
+   "frames": 601,
+   "kind": "race",
+   "node_growth": -20,
+   "process_ms": {
+    "max": 808.001,
+    "mean": 57.56,
+    "median": 4.488,
+    "min": 1.992,
+    "n": 601,
+    "p95": 184.277,
+    "p99": 808.001
+   },
+   "static_growth_mb": -0.13
+  },
+  {
+   "city": "berat",
+   "created_per_frame": {
+    "max": 31,
+    "mean": 1.11,
+    "median": 1,
+    "min": 1,
+    "n": 600,
+    "p95": 1,
+    "p99": 1
+   },
+   "created_total": 663,
+   "frame_ms": {
+    "max": 17.01,
+    "mean": 16.67,
+    "median": 16.66,
+    "min": 16.42,
+    "n": 600,
+    "p95": 16.74,
+    "p99": 16.8
+   },
+   "frames": 600,
+   "kind": "race",
+   "node_growth": -22,
+   "process_ms": {
+    "max": 327.055,
+    "mean": 38.57,
+    "median": 3.138,
+    "min": 2.602,
+    "n": 600,
+    "p95": 327.055,
+    "p99": 327.055
+   },
+   "static_growth_mb": -0.21
+  },
+  {
+   "city": "gjirokaster",
+   "created_per_frame": {
+    "max": 31,
+    "mean": 1.28,
+    "median": 1,
+    "min": 1,
+    "n": 600,
+    "p95": 1,
+    "p99": 21
+   },
+   "created_total": 769,
+   "frame_ms": {
+    "max": 17.18,
+    "mean": 16.67,
+    "median": 16.66,
+    "min": 16.16,
+    "n": 600,
+    "p95": 16.74,
+    "p99": 16.83
+   },
+   "frames": 600,
+   "kind": "race",
+   "node_growth": -25,
+   "process_ms": {
+    "max": 556.483,
+    "mean": 36.93,
+    "median": 3.436,
+    "min": 2.278,
+    "n": 600,
+    "p95": 150.485,
+    "p99": 556.483
+   },
+   "static_growth_mb": -0.17
+  },
+  {
+   "city": "tetove",
+   "created_per_frame": {
+    "max": 31,
+    "mean": 1.16,
+    "median": 1,
+    "min": 1,
+    "n": 600,
+    "p95": 1,
+    "p99": 2
+   },
+   "created_total": 693,
+   "frame_ms": {
+    "max": 20.54,
+    "mean": 16.67,
+    "median": 16.67,
+    "min": 12.8,
+    "n": 600,
+    "p95": 16.73,
+    "p99": 16.8
+   },
+   "frames": 600,
+   "kind": "race",
+   "node_growth": -22,
+   "process_ms": {
+    "max": 297.18,
+    "mean": 32.07,
+    "median": 2.982,
+    "min": 1.759,
+    "n": 600,
+    "p95": 297.18,
+    "p99": 297.18
+   },
+   "static_growth_mb": -0.19
+  },
+  {
+   "city": "prishtine",
+   "created_per_frame": {
+    "max": 31,
+    "mean": 1.07,
+    "median": 1,
+    "min": 1,
+    "n": 600,
+    "p95": 1,
+    "p99": 2
+   },
+   "created_total": 644,
+   "frame_ms": {
+    "max": 21.31,
+    "mean": 16.67,
+    "median": 16.67,
+    "min": 13.66,
+    "n": 600,
+    "p95": 16.74,
+    "p99": 16.88
+   },
+   "frames": 600,
+   "kind": "race",
+   "node_growth": -20,
+   "process_ms": {
+    "max": 804.901,
+    "mean": 49.89,
+    "median": 3.213,
+    "min": 1.877,
+    "n": 600,
+    "p95": 180.222,
+    "p99": 804.901
+   },
+   "static_growth_mb": -0.13
+  },
+  {
+   "city": "tirane",
+   "created_per_frame": {
+    "max": 7,
+    "mean": 1.08,
+    "median": 1,
+    "min": 1,
+    "n": 600,
+    "p95": 1,
+    "p99": 3
+   },
+   "created_total": 649,
+   "frame_ms": {
+    "max": 20.74,
+    "mean": 16.67,
+    "median": 16.67,
+    "min": 12.61,
+    "n": 600,
+    "p95": 16.74,
+    "p99": 16.8
+   },
+   "frames": 600,
+   "kind": "arena",
+   "node_growth": -22,
+   "process_ms": {
+    "max": 133.425,
+    "mean": 14.55,
+    "median": 2.711,
+    "min": 1.696,
+    "n": 600,
+    "p95": 133.425,
+    "p99": 133.425
+   },
+   "static_growth_mb": 0.39
+  }
+ ]
+}

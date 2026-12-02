@@ -99,9 +99,9 @@ func setup(p_race: Race, p_player: CarState) -> void:
 	player = p_player
 
 
-## `title` is a translation key (or a callable's result only when shown):
-## a hidden state builds no text, a shown one only when its tenths change.
-func _state(key: String, seconds: float, duration: float, title_key: String) -> void:
+## A hidden state builds no text, a shown one only when its tenths or its
+## title change.
+func _state(key: String, seconds: float, duration: float, title: String) -> void:
 	var entry: Dictionary = _states[key]
 	var shown := seconds > 0.0 and race.started and not player.finished
 	var panel := entry.panel as Control
@@ -110,19 +110,25 @@ func _state(key: String, seconds: float, duration: float, title_key: String) -> 
 	if not shown:
 		return
 	var tenths := roundi(maxf(0.0, seconds) * 10.0)
-	if tenths != int(entry.get("tenths", -1)) or title_key != str(entry.get("title", "")):
+	if tenths != int(entry.get("tenths", -1)) or title != str(entry.get("title", "")):
 		entry.tenths = tenths
-		entry.title = title_key
-		(entry.label as Label).text = "%s %.1f s" % [Data.t(title_key), maxf(0.0, seconds)]
+		entry.title = title
+		(entry.label as Label).text = "%s %.1f s" % [title, maxf(0.0, seconds)]
 	(entry.bar as ProgressBar).value = clampf(seconds / duration, 0.0, 1.0)
 
 
 func _process(dt: float) -> void:
 	if race == null or player == null:
 		return
-	_state("shield", player.shield_t, Rules.SHIELD_DURATION, "combat.shield")
-	_state("nitro", player.nitro_t, player.nitro_duration, "combat.drift" if player.nitro_from_drift else "combat.nitro")
-	_state("recovery", maxf(player.recovery_t, player.invuln_t), Rules.RECOVERY_DURATION if player.recovery_t > 0.0 else 2.5, "combat.recovery" if player.recovery_t > 0.0 else "combat.protected")
+	# Titles are looked up only for a state that is showing.
+	var showing := race.started and not player.finished
+	_state("shield", player.shield_t, Rules.SHIELD_DURATION,
+		Data.t("combat.shield") if showing and player.shield_t > 0.0 else "")
+	_state("nitro", player.nitro_t, player.nitro_duration,
+		(Data.t("combat.drift") if player.nitro_from_drift else Data.t("combat.nitro")) if showing and player.nitro_t > 0.0 else "")
+	var guard := maxf(player.recovery_t, player.invuln_t)
+	_state("recovery", guard, Rules.RECOVERY_DURATION if player.recovery_t > 0.0 else 2.5,
+		(Data.t("combat.recovery") if player.recovery_t > 0.0 else Data.t("combat.protected")) if showing and guard > 0.0 else "")
 	var hp := clampf(player.health / player.max_hp, 0.0, 1.0)
 	var active := race.started and not player.finished and player.wreck_t <= 0.0
 	var critical := active and hp <= 0.25
