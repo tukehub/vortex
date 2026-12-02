@@ -9,9 +9,9 @@ var material := ShaderMaterial.new()
 
 func _ready() -> void:
 	material.shader = preload("res://shaders/vlore_facade.gdshader")
-	material.set_shader_parameter("atlas", preload("res://assets/cities/vlore/facade_atlas.png"))
+	material.set_shader_parameter("atlas", load("res://assets/cities/vlore/facade_atlas.png"))
 	material.set_shader_parameter("detail", true)
-	var library := preload("res://assets/cities/vlore/facade_modules.glb").instantiate()
+	var library := (load("res://assets/cities/vlore/facade_modules.glb") as PackedScene).instantiate()
 	var batches := {}
 	var rows: Array = JSON.parse_string(FileAccess.get_file_as_string(CITY + "frontages.json"))
 	for row: Array in rows:

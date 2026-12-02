@@ -38,9 +38,9 @@ func start(terrain: Terrain) -> void:
 	_material = ShaderMaterial.new()
 	_material.shader = preload("res://shaders/sea_rock.gdshader")
 	_material.set_shader_parameter("water_y", terrain.water_surface)
-	_material.set_shader_parameter("grain", preload("res://assets/textures/limestone_diff.jpg"))
-	_material.set_shader_parameter("grain_n", preload("res://assets/textures/limestone_nor.jpg"))
-	_material.set_shader_parameter("grain_arm", preload("res://assets/textures/limestone_arm.jpg"))
+	_material.set_shader_parameter("grain", load("res://assets/textures/limestone_diff.jpg"))
+	_material.set_shader_parameter("grain_n", load("res://assets/textures/limestone_nor.jpg"))
+	_material.set_shader_parameter("grain_arm", load("res://assets/textures/limestone_arm.jpg"))
 	terrain.wetness_changed.connect(_set_wet)
 
 

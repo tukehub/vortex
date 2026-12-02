@@ -76,14 +76,14 @@ func build(landmark_id: String, terrain: Terrain) -> void:
 
 
 func _commit(id: String) -> void:
-	add_child(ArchKit.node(_stone, ArchKit.material(preload("res://assets/textures/ashlar_buff_diff.jpg"),
-		preload("res://assets/textures/ashlar_buff_nor.jpg"), preload("res://assets/textures/ashlar_buff_arm.jpg"), 2.2,
+	add_child(ArchKit.node(_stone, ArchKit.material(load("res://assets/textures/ashlar_buff_diff.jpg"),
+		load("res://assets/textures/ashlar_buff_nor.jpg"), load("res://assets/textures/ashlar_buff_arm.jpg"), 2.2,
 		Color(1.02, 1.0, 0.97)), id + "_Stone", REACH))
-	add_child(ArchKit.node(_plaster, ArchKit.material(preload("res://assets/textures/stucco_diff.jpg"),
-		preload("res://assets/textures/stucco_nor.jpg"), preload("res://assets/textures/stucco_arm.jpg"), 3.0,
+	add_child(ArchKit.node(_plaster, ArchKit.material(load("res://assets/textures/stucco_diff.jpg"),
+		load("res://assets/textures/stucco_nor.jpg"), load("res://assets/textures/stucco_arm.jpg"), 3.0,
 		Color(1.06, 1.05, 1.02), 0.5), id + "_Plaster", REACH))
-	add_child(ArchKit.node(_roof, ArchKit.material(preload("res://assets/textures/clay_roof_diff.jpg"),
-		preload("res://assets/textures/clay_roof_nor.jpg"), preload("res://assets/textures/clay_roof_arm.jpg"), 2.0,
+	add_child(ArchKit.node(_roof, ArchKit.material(load("res://assets/textures/clay_roof_diff.jpg"),
+		load("res://assets/textures/clay_roof_nor.jpg"), load("res://assets/textures/clay_roof_arm.jpg"), 2.0,
 		Color(0.92, 0.82, 0.78)), id + "_Roof", REACH))
 	add_child(ArchKit.node(_flat, LandmarkKit.material(0.45, 0.15), id + "_Detail", REACH))
 

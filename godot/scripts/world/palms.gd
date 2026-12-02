@@ -78,9 +78,9 @@ func build(entries: Array) -> void:
 	name = "Palms"
 	var trunk_mat := ShaderMaterial.new()
 	trunk_mat.shader = preload("res://shaders/palm_trunk.gdshader")
-	trunk_mat.set_shader_parameter("bark", preload("res://assets/textures/palm_bark_diff.jpg"))
-	trunk_mat.set_shader_parameter("bark_n", preload("res://assets/textures/palm_bark_nor.jpg"))
-	trunk_mat.set_shader_parameter("bark_arm", preload("res://assets/textures/palm_bark_arm.jpg"))
+	trunk_mat.set_shader_parameter("bark", load("res://assets/textures/palm_bark_diff.jpg"))
+	trunk_mat.set_shader_parameter("bark_n", load("res://assets/textures/palm_bark_nor.jpg"))
+	trunk_mat.set_shader_parameter("bark_arm", load("res://assets/textures/palm_bark_arm.jpg"))
 	trunk_mat.set_shader_parameter("detail", Quality.preset != "low")
 	var crown_mat := StandardMaterial3D.new()
 	crown_mat.vertex_color_use_as_albedo = true

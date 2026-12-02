@@ -94,17 +94,17 @@ func _school() -> void:
 	_railing()
 	_plaques()
 	_flag(Vector3(9.6, _ground(9.6, -YARD + 1.0), -YARD + 1.0))
-	var rubble := ArchKit.material(preload("res://assets/textures/rubble_wall_diff.jpg"),
-		preload("res://assets/textures/rubble_wall_nor.jpg"), preload("res://assets/textures/rubble_wall_arm.jpg"),
+	var rubble := ArchKit.material(load("res://assets/textures/rubble_wall_diff.jpg"),
+		load("res://assets/textures/rubble_wall_nor.jpg"), load("res://assets/textures/rubble_wall_arm.jpg"),
 		2.4, Color(1.06, 1.1, 1.13))
-	var trim := ArchKit.material(preload("res://assets/textures/stucco_diff.jpg"),
-		preload("res://assets/textures/stucco_nor.jpg"), preload("res://assets/textures/stucco_arm.jpg"), 2.0,
+	var trim := ArchKit.material(load("res://assets/textures/stucco_diff.jpg"),
+		load("res://assets/textures/stucco_nor.jpg"), load("res://assets/textures/stucco_arm.jpg"), 2.0,
 		Color(1.05, 1.05, 1.04), 0.6)
-	var roof := ArchKit.material(preload("res://assets/textures/clay_roof_diff.jpg"),
-		preload("res://assets/textures/clay_roof_nor.jpg"), preload("res://assets/textures/clay_roof_arm.jpg"),
+	var roof := ArchKit.material(load("res://assets/textures/clay_roof_diff.jpg"),
+		load("res://assets/textures/clay_roof_nor.jpg"), load("res://assets/textures/clay_roof_arm.jpg"),
 		3.0, Color(1.0, 0.86, 0.8))
-	var yard := ArchKit.material(preload("res://assets/textures/promenade_paving_diff.jpg"),
-		preload("res://assets/textures/promenade_paving_nor.jpg"), preload("res://assets/textures/promenade_paving_arm.jpg"), 2.6)
+	var yard := ArchKit.material(load("res://assets/textures/promenade_paving_diff.jpg"),
+		load("res://assets/textures/promenade_paving_nor.jpg"), load("res://assets/textures/promenade_paving_arm.jpg"), 2.6)
 	add_child(ArchKit.node(_rubble, rubble, "SchoolRubbleWalls", REACH))
 	add_child(ArchKit.node(_trim, trim, "SchoolDressedStoneAndPlaster", REACH))
 	add_child(ArchKit.node(_wood, LandmarkKit.material(0.72, 0.0), "SchoolTimberAndIron", 900.0))
@@ -624,8 +624,8 @@ func _warrior() -> void:
 	ArchKit.box(stone, Vector3(0, g + 3.86, 0), Vector3(1.7, 0.24, 1.7), Color("#c9c2b5"))
 	# Bronze lettering band on the front.
 	ArchKit.box(stone, Vector3(0, g + 2.6, -0.97), Vector3(1.3, 0.22, 0.04), Color("#4a4434"))
-	var mat := ArchKit.material(preload("res://assets/textures/ashlar_buff_diff.jpg"),
-		preload("res://assets/textures/ashlar_buff_nor.jpg"), preload("res://assets/textures/ashlar_buff_arm.jpg"), 2.2, Color(1.02, 1.0, 0.98))
+	var mat := ArchKit.material(load("res://assets/textures/ashlar_buff_diff.jpg"),
+		load("res://assets/textures/ashlar_buff_nor.jpg"), load("res://assets/textures/ashlar_buff_arm.jpg"), 2.2, Color(1.02, 1.0, 0.98))
 	add_child(ArchKit.node(stone, mat, "WarriorPedestal", REACH))
 	var top := g + 3.98
 	var st := LandmarkKit.begin()

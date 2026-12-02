@@ -158,7 +158,7 @@ func _mosque_garden(terrain: Terrain) -> void:
 			var tint := Color("#d5cec0") if is_path else Color("#5f763e")
 			_ground_tile(material, terrain, Vector2(x, z), 2.0, tint.lightened(0.07 * (1.0 + sin(x * 5.1 + z * 3.5))))
 	var grass := LandmarkKit.material()
-	grass.albedo_texture = preload("res://assets/textures/grass_diff.jpg")
+	grass.albedo_texture = load("res://assets/textures/grass_diff.jpg")
 	grass.uv1_triplanar = true
 	grass.uv1_scale = Vector3.ONE * 0.24
 	add_child(LandmarkKit.mesh_node(lawns, grass, "MuradieLawns", 440.0))
@@ -205,7 +205,7 @@ func _ground(terrain: Terrain, point: Vector2) -> Vector3:
 
 func _add_tiles(st: SurfaceTool, mesh_name: String) -> void:
 	var material := LandmarkKit.material(0.92, 0.0, false)
-	material.albedo_texture = preload("res://assets/textures/rooftiles_diff.jpg")
+	material.albedo_texture = load("res://assets/textures/rooftiles_diff.jpg")
 	material.uv1_triplanar = true
 	material.uv1_scale = Vector3.ONE * 0.58
 	add_child(LandmarkKit.mesh_node(st, material, mesh_name, 850.0))

@@ -1788,6 +1788,9 @@ def build(cid, route_only=False):
         bake_vlore_facades(Path(out))
         coastal_macro.bake(Path(out))
     build_side_roads(osm, ref, hw, terrain_sample, os.path.join(out, 'roads.glb'), radius=city.get('osm_radius', 2600))
+    # Quads are written with their own corners: share the identical ones.
+    from glb_weld import weld  # noqa: E402
+    weld(os.path.join(out, 'roads.glb'))
     build_props(osm, ref, hw, terrain_sample, city, proj, os.path.join(out, 'props.json'), None, seafront_props)
     # Roundabout islands, as baked into props (capped to the road), go to
     # the track too: the game runs the road up to each island's kerb.

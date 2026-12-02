@@ -103,26 +103,26 @@ func set_night(night: float) -> void:
 
 func _materials() -> void:
 	var stone_tint := Color(0.98, 1.0, 1.04) if style == "stone" else Color(1.08, 1.06, 1.02)
-	_mats.stone = ArchKit.material(preload("res://assets/textures/rubble_wall_diff.jpg"),
-		preload("res://assets/textures/rubble_wall_nor.jpg"), preload("res://assets/textures/rubble_wall_arm.jpg"), 2.4,
+	_mats.stone = ArchKit.material(load("res://assets/textures/rubble_wall_diff.jpg"),
+		load("res://assets/textures/rubble_wall_nor.jpg"), load("res://assets/textures/rubble_wall_arm.jpg"), 2.4,
 		stone_tint)
-	_mats.plaster = ArchKit.material(preload("res://assets/textures/stucco_diff.jpg"),
-		preload("res://assets/textures/stucco_nor.jpg"), preload("res://assets/textures/stucco_arm.jpg"), 2.2,
+	_mats.plaster = ArchKit.material(load("res://assets/textures/stucco_diff.jpg"),
+		load("res://assets/textures/stucco_nor.jpg"), load("res://assets/textures/stucco_arm.jpg"), 2.2,
 		Color(1.06, 1.06, 1.05), 0.7)
 	if style == "stone":
 		_mats.roof = ArchKit.material(load("res://assets/textures/stone_slab_roof_diff.jpg"),
 			load("res://assets/textures/stone_slab_roof_nor.jpg"), load("res://assets/textures/stone_slab_roof_arm.jpg"), 2.2,
 			Color(0.9, 0.9, 0.9))
 	else:
-		_mats.roof = ArchKit.material(preload("res://assets/textures/old_roof_diff.jpg"),
-			preload("res://assets/textures/old_roof_nor.jpg"), preload("res://assets/textures/old_roof_arm.jpg"), 2.6,
+		_mats.roof = ArchKit.material(load("res://assets/textures/old_roof_diff.jpg"),
+			load("res://assets/textures/old_roof_nor.jpg"), load("res://assets/textures/old_roof_arm.jpg"), 2.6,
 			Color(0.92, 0.86, 0.82))
-	_mats.timber = ArchKit.material(preload("res://assets/textures/dark_timber_diff.jpg"),
-		preload("res://assets/textures/dark_timber_nor.jpg"), preload("res://assets/textures/dark_timber_arm.jpg"), 2.0,
+	_mats.timber = ArchKit.material(load("res://assets/textures/dark_timber_diff.jpg"),
+		load("res://assets/textures/dark_timber_nor.jpg"), load("res://assets/textures/dark_timber_arm.jpg"), 2.0,
 		Color(0.85, 0.8, 0.76))
 	var win := ShaderMaterial.new()
 	win.shader = WIN_SHADER
-	win.set_shader_parameter("atlas", preload("res://assets/textures/berat_windows.png"))
+	win.set_shader_parameter("atlas", load("res://assets/textures/berat_windows.png"))
 	_mats.windows = win
 
 

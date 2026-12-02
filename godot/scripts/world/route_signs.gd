@@ -109,7 +109,7 @@ func build(track: RaceTrack, guide: Guide, height_at := Callable(), views: Array
 	band.mesh = st.commit()
 	var material := ShaderMaterial.new()
 	material.shader = BAND_SHADER
-	material.set_shader_parameter("sign_face", preload("res://assets/textures/turn_chevron.png"))
+	material.set_shader_parameter("sign_face", load("res://assets/textures/turn_chevron.png"))
 	band.material_override = material
 	band.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(band)

@@ -3,7 +3,9 @@ extends Node3D
 ## Shared species meshes, fixed-size camera pools and spatially batched impostors.
 
 const SPECIES := ["plane", "linden", "acacia"]
-const ASSET := preload("res://assets/foliage/tirana/broadleaf_trees.glb")
+## Loaded when built (a const preload would load it with the script,
+## for every city).
+const ASSET_PATH := "res://assets/foliage/tirana/broadleaf_trees.glb"
 const SEARCH_CELL := 76.0
 const FAR_CELL := 320.0
 const FADE_MS := 180
@@ -69,16 +71,16 @@ func build(rows: Array, terrain: Terrain) -> void:
 func _create_meshes() -> void:
 	var bark := ShaderMaterial.new()
 	bark.shader = preload("res://shaders/tree_bark.gdshader")
-	bark.set_shader_parameter("bark_color", preload("res://assets/foliage/tirana/bark.jpg"))
-	bark.set_shader_parameter("bark_normal", preload("res://assets/foliage/tirana/bark_normal.png"))
+	bark.set_shader_parameter("bark_color", load("res://assets/foliage/tirana/bark.jpg"))
+	bark.set_shader_parameter("bark_normal", load("res://assets/foliage/tirana/bark_normal.png"))
 	_foliage = ShaderMaterial.new()
 	_foliage.shader = preload("res://shaders/tree_crown.gdshader")
-	_foliage.set_shader_parameter("sprays", preload("res://assets/foliage/tirana/leaf_sprays.png"))
+	_foliage.set_shader_parameter("sprays", load("res://assets/foliage/tirana/leaf_sprays.png"))
 	var far := ShaderMaterial.new()
 	far.shader = preload("res://shaders/tree_impostor.gdshader")
-	far.set_shader_parameter("impostors", preload("res://assets/foliage/tirana/impostors.png"))
+	far.set_shader_parameter("impostors", load("res://assets/foliage/tirana/impostors.png"))
 	_materials.assign([bark, _foliage, far])
-	var source := ASSET.instantiate()
+	var source := (load(ASSET_PATH) as PackedScene).instantiate()
 	for lod in 2:
 		for species in SPECIES:
 			var item := source.find_child("%s_lod%d" % [species, lod], true, false) as MeshInstance3D

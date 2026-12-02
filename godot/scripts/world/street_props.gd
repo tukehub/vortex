@@ -159,9 +159,9 @@ func _make_materials() -> void:
 	# meshes are a few hundred triangles.
 	_body = ShaderMaterial.new()
 	_body.shader = preload("res://shaders/street_furniture.gdshader")
-	_body.set_shader_parameter("metal", preload("res://assets/textures/pole_metal_diff.jpg"))
-	_body.set_shader_parameter("metal_n", preload("res://assets/textures/pole_metal_nor.jpg"))
-	_body.set_shader_parameter("metal_arm", preload("res://assets/textures/pole_metal_arm.jpg"))
+	_body.set_shader_parameter("metal", load("res://assets/textures/pole_metal_diff.jpg"))
+	_body.set_shader_parameter("metal_n", load("res://assets/textures/pole_metal_nor.jpg"))
+	_body.set_shader_parameter("metal_arm", load("res://assets/textures/pole_metal_arm.jpg"))
 	_body.set_shader_parameter("detail", Quality.preset != "low")
 	_glass = StandardMaterial3D.new()
 	_glass.albedo_color = Color(0.62, 0.74, 0.8, 0.35)

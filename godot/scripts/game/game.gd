@@ -97,6 +97,12 @@ const TRANSITION_FADE_IN := 0.14
 const TRANSITION_FADE_OUT := 0.3
 
 
+const CITY_WARM := {
+	"tirane": ["res://assets/landmarks/skanderbeg_approx.glb"],
+	"vlore": ["res://assets/foliage/tree_small_02_mobile.glb"],
+}
+
+
 ## The heavy files a scene loads while it builds, read on loader threads
 ## first so the loading ring shows real progress and the build finds them
 ## cached instead of blocking on the disk.
@@ -105,8 +111,9 @@ func _warm_paths(name: String) -> Array:
 	var paths := []
 	match name:
 		"race":
-			paths = [city + "buildings.glb", city + "roads.glb", city + "splat.png",
-				"res://assets/landmarks/skanderbeg_approx.glb", "res://assets/foliage/tree_small_02_mobile.glb"]
+			paths = [city + "buildings.glb", city + "roads.glb", city + "splat.png"]
+			# Models only one city draws are warmed for that city alone.
+			paths.append_array(CITY_WARM.get(str(race_opts.city), []))
 		"arena":
 			if Data.points_city(str(race_opts.city)) == "vlore":
 				paths = [IndependenceMonument.FIGURES_PATH, "res://assets/hdri/sky_day.hdr", city + "buildings.glb"]

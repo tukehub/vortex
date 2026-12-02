@@ -536,7 +536,7 @@ func _clocktower(root: Node3D) -> void:
 		for z: float in [-2.16, 2.16]:
 			LandmarkKit.box(body, Vector3(x, 28.75, z), Vector3(0.58, 3.12, 0.58), limestone)
 	var stone_mat := LandmarkKit.material(0.86)
-	stone_mat.albedo_texture = preload("res://assets/textures/landmark_ashlar.jpg")
+	stone_mat.albedo_texture = load("res://assets/textures/landmark_ashlar.jpg")
 	stone_mat.uv1_triplanar = true
 	stone_mat.uv1_scale = Vector3.ONE * 0.76
 	root.add_child(LandmarkKit.mesh_node(body, stone_mat, "ClocktowerMasonry", 850.0))

@@ -42,8 +42,8 @@ func _ready() -> void:
 
 
 func _dark_granite(metres: float) -> StandardMaterial3D:
-	return ArchKit.material(preload("res://assets/textures/dark_granite_diff.jpg"),
-		preload("res://assets/textures/dark_granite_nor.jpg"), preload("res://assets/textures/dark_granite_arm.jpg"), metres, Color.WHITE, 0.7)
+	return ArchKit.material(load("res://assets/textures/dark_granite_diff.jpg"),
+		load("res://assets/textures/dark_granite_nor.jpg"), load("res://assets/textures/dark_granite_arm.jpg"), metres, Color.WHITE, 0.7)
 
 
 func _stone() -> void:
@@ -98,12 +98,12 @@ func _stone() -> void:
 	LandmarkKit.box(st, Vector3(0, PYLON_TOP - 3.4, cz - 1.08), Vector3(2.2, 1.25, 0.12), Color.WHITE)
 	# Granite slabs on the pylon (triplanar: its faces lean as they taper).
 	var cladding := LandmarkKit.material(0.8)
-	cladding.albedo_texture = preload("res://assets/textures/dark_granite_diff.jpg")
+	cladding.albedo_texture = load("res://assets/textures/dark_granite_diff.jpg")
 	cladding.albedo_color = Color(0.92, 0.9, 0.88)
 	cladding.normal_enabled = true
-	cladding.normal_texture = preload("res://assets/textures/dark_granite_nor.jpg")
+	cladding.normal_texture = load("res://assets/textures/dark_granite_nor.jpg")
 	cladding.normal_scale = 0.6
-	cladding.roughness_texture = preload("res://assets/textures/dark_granite_arm.jpg")
+	cladding.roughness_texture = load("res://assets/textures/dark_granite_arm.jpg")
 	cladding.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_GREEN
 	cladding.roughness = 1.0
 	cladding.uv1_triplanar = true
@@ -188,8 +188,8 @@ func build_square(track: RaceTrack, terrain: Terrain, xf: Transform3D) -> void:
 		var g1 := float(ground.call(e1.x, e1.y))
 		ArchKit.wall_quad(border, Vector3(e0.x, g0 - 0.4, e0.y), Vector3(e1.x, g1 - 0.4, e1.y), Vector3(e1.x, g1, e1.y), Vector3(e0.x, g0, e0.y),
 			Color.WHITE, Vector3(d0.x, 0, d0.y))
-	var rose := ArchKit.material(preload("res://assets/textures/square_granite_diff.jpg"),
-		preload("res://assets/textures/square_granite_nor.jpg"), preload("res://assets/textures/square_granite_arm.jpg"), 2.4, Color(1.08, 1.0, 0.98), 0.6)
+	var rose := ArchKit.material(load("res://assets/textures/square_granite_diff.jpg"),
+		load("res://assets/textures/square_granite_nor.jpg"), load("res://assets/textures/square_granite_arm.jpg"), 2.4, Color(1.08, 1.0, 0.98), 0.6)
 	var paved := ArchKit.node(paving, rose, "FlagSquarePaving", 1200.0)
 	paved.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(paved)
@@ -209,7 +209,7 @@ func build_square(track: RaceTrack, terrain: Terrain, xf: Transform3D) -> void:
 		LandmarkKit.sphere(balls, Vector3(q.x, float(ground.call(q.x, q.y)) + SPHERE_R * 0.92, q.y), Vector3.ONE * SPHERE_R, Color.WHITE, 8, 12)
 		spheres += 1
 	var marble := LandmarkKit.material(0.35)
-	marble.albedo_texture = preload("res://assets/textures/museum_marble_diff.jpg")
+	marble.albedo_texture = load("res://assets/textures/museum_marble_diff.jpg")
 	marble.uv1_triplanar = true
 	marble.uv1_scale = Vector3.ONE * 1.4
 	add_child(LandmarkKit.mesh_node(balls, marble, "SquareSpheres", 600.0))

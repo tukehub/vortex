@@ -59,11 +59,11 @@ func build(terrain: Terrain) -> bool:
 		_clock_tower(clock)
 		built["clock"] = 1
 	var stone_mat := LandmarkKit.material(0.93)
-	stone_mat.albedo_texture = preload("res://assets/textures/castle_wall_diff.jpg")
+	stone_mat.albedo_texture = load("res://assets/textures/castle_wall_diff.jpg")
 	stone_mat.albedo_color = Color(0.93, 0.93, 0.94)
 	stone_mat.normal_enabled = true
-	stone_mat.normal_texture = preload("res://assets/textures/castle_wall_nor.jpg")
-	stone_mat.roughness_texture = preload("res://assets/textures/castle_wall_arm.jpg")
+	stone_mat.normal_texture = load("res://assets/textures/castle_wall_nor.jpg")
+	stone_mat.roughness_texture = load("res://assets/textures/castle_wall_arm.jpg")
 	stone_mat.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_GREEN
 	stone_mat.roughness = 1.0
 	stone_mat.uv1_triplanar = true

@@ -155,7 +155,7 @@ func _sign() -> void:
 	var label := Label3D.new()
 	label.name = "StadiumName"
 	label.text = Data.t("sign.flamurtari")
-	label.font = preload("res://assets/fonts/ChakraPetch-Bold.ttf")
+	label.font = load("res://assets/fonts/ChakraPetch-Bold.ttf")
 	label.font_size = 160
 	label.pixel_size = 0.0185
 	label.outline_size = 0

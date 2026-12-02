@@ -56,8 +56,8 @@ func build(city_id: String, terrain: Terrain) -> void:
 	wall_node.material_override = facade_mat
 	wall_node.visibility_range_end = REACH
 	add_child(wall_node)
-	var roof_mat := ArchKit.material(preload("res://assets/textures/concrete_diff.jpg"),
-		preload("res://assets/textures/concrete_nor.jpg"), null, 3.0, Color(0.82, 0.8, 0.77), 0.5)
+	var roof_mat := ArchKit.material(load("res://assets/textures/concrete_diff.jpg"),
+		load("res://assets/textures/concrete_nor.jpg"), null, 3.0, Color(0.82, 0.8, 0.77), 0.5)
 	roof_mat.roughness = 0.92
 	roofs.generate_tangents()
 	add_child(ArchKit.node(roofs, roof_mat, "InfillRoofs", REACH))

@@ -40,7 +40,7 @@ func build(terrain: Terrain = null) -> void:
 		var mat := ShaderMaterial.new()
 		mat.shader = preload("res://shaders/coastal_cover.gdshader")
 		mat.set_shader_parameter("middle", tier == 1)
-		mat.set_shader_parameter("sprays", preload("res://assets/foliage/tirana/leaf_sprays.png"))
+		mat.set_shader_parameter("sprays", load("res://assets/foliage/tirana/leaf_sprays.png"))
 		_materials.append(mat)
 		var meshes := [_tuft(tier), _scrub(tier)]
 		for key: Vector3i in groups:

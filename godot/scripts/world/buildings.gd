@@ -38,7 +38,7 @@ func load_city(city_id: String) -> void:
 	if frontages:
 		var roof := ShaderMaterial.new()
 		roof.shader = preload("res://shaders/vlore_roof.gdshader")
-		roof.set_shader_parameter("tiles", preload("res://assets/textures/rooftiles_diff.jpg"))
+		roof.set_shader_parameter("tiles", load("res://assets/textures/rooftiles_diff.jpg"))
 		roof_mat = roof
 	else:
 		roof_mat = StandardMaterial3D.new()
@@ -88,7 +88,7 @@ func _load_showcase() -> void:
 	add_child(detail)
 	showcase_mat = ShaderMaterial.new()
 	showcase_mat.shader = SHOWCASE_SHADER
-	showcase_mat.set_shader_parameter("plaster_map", preload("res://assets/textures/plaster_diff.jpg"))
+	showcase_mat.set_shader_parameter("plaster_map", load("res://assets/textures/plaster_diff.jpg"))
 	for child in detail.find_children("*", "MeshInstance3D", true, false):
 		var mesh := child as MeshInstance3D
 		mesh.material_override = showcase_mat

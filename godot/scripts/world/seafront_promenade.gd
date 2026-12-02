@@ -56,10 +56,10 @@ func build(data: Dictionary, terrain: Terrain, keep_clear: Array = []) -> void:
 		prev = e
 	mat = ShaderMaterial.new()
 	mat.shader = SHADER
-	mat.set_shader_parameter("turf", preload("res://assets/textures/grass_diff.jpg"))
-	mat.set_shader_parameter("paving_tex", preload("res://assets/textures/promenade_paving_diff.jpg"))
-	mat.set_shader_parameter("paving_n", preload("res://assets/textures/promenade_paving_nor.jpg"))
-	mat.set_shader_parameter("paving_arm", preload("res://assets/textures/promenade_paving_arm.jpg"))
+	mat.set_shader_parameter("turf", load("res://assets/textures/grass_diff.jpg"))
+	mat.set_shader_parameter("paving_tex", load("res://assets/textures/promenade_paving_diff.jpg"))
+	mat.set_shader_parameter("paving_n", load("res://assets/textures/promenade_paving_nor.jpg"))
+	mat.set_shader_parameter("paving_arm", load("res://assets/textures/promenade_paving_arm.jpg"))
 	var node := MeshInstance3D.new()
 	node.name = "PromenadeGround"
 	# Tangents for the paving normal map (UVs are metres along / across).

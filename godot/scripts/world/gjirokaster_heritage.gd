@@ -55,11 +55,11 @@ func build(landmark_id: String, terrain: Terrain) -> void:
 
 
 func _commit(id: String) -> void:
-	add_child(ArchKit.node(_stone, ArchKit.material(preload("res://assets/textures/rubble_wall_diff.jpg"),
-		preload("res://assets/textures/rubble_wall_nor.jpg"), preload("res://assets/textures/rubble_wall_arm.jpg"), 2.4,
+	add_child(ArchKit.node(_stone, ArchKit.material(load("res://assets/textures/rubble_wall_diff.jpg"),
+		load("res://assets/textures/rubble_wall_nor.jpg"), load("res://assets/textures/rubble_wall_arm.jpg"), 2.4,
 		Color(0.98, 1.0, 1.03)), id + "_Stone", REACH))
-	add_child(ArchKit.node(_plaster, ArchKit.material(preload("res://assets/textures/stucco_diff.jpg"),
-		preload("res://assets/textures/stucco_nor.jpg"), preload("res://assets/textures/stucco_arm.jpg"), 2.2,
+	add_child(ArchKit.node(_plaster, ArchKit.material(load("res://assets/textures/stucco_diff.jpg"),
+		load("res://assets/textures/stucco_nor.jpg"), load("res://assets/textures/stucco_arm.jpg"), 2.2,
 		Color(1.05, 1.05, 1.04), 0.7), id + "_Plaster", REACH))
 	add_child(ArchKit.node(_slab, ArchKit.material(load("res://assets/textures/stone_slab_roof_diff.jpg"),
 		load("res://assets/textures/stone_slab_roof_nor.jpg"), load("res://assets/textures/stone_slab_roof_arm.jpg"), 2.2,
@@ -243,8 +243,8 @@ func _topulli() -> void:
 	ArchKit.box(stone, Vector3(0, g + 1.5, 0), Vector3(2.0, 3.0, 2.0), ASHLAR)
 	ArchKit.box(stone, Vector3(0, g + 3.1, 0), Vector3(2.3, 0.2, 2.3), ASHLAR_DARK)
 	ArchKit.box(stone, Vector3(0, g + 1.9, -1.02), Vector3(1.4, 0.24, 0.04), Color("#4a4434"))
-	add_child(ArchKit.node(stone, ArchKit.material(preload("res://assets/textures/rubble_wall_diff.jpg"),
-		preload("res://assets/textures/rubble_wall_nor.jpg"), preload("res://assets/textures/rubble_wall_arm.jpg"), 2.0,
+	add_child(ArchKit.node(stone, ArchKit.material(load("res://assets/textures/rubble_wall_diff.jpg"),
+		load("res://assets/textures/rubble_wall_nor.jpg"), load("res://assets/textures/rubble_wall_arm.jpg"), 2.0,
 		Color(0.98, 1.0, 1.03)), "TopulliPlinth", REACH))
 	var top := g + 3.2
 	var st := LandmarkKit.begin()

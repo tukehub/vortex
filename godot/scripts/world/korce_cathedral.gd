@@ -91,17 +91,17 @@ func build(terrain: Terrain) -> void:
 	for side: float in [-1.0, 1.0]:
 		_tower(side)
 	_square()
-	var stone := ArchKit.material(preload("res://assets/textures/ashlar_buff_diff.jpg"),
-		preload("res://assets/textures/ashlar_buff_nor.jpg"), preload("res://assets/textures/ashlar_buff_arm.jpg"),
+	var stone := ArchKit.material(load("res://assets/textures/ashlar_buff_diff.jpg"),
+		load("res://assets/textures/ashlar_buff_nor.jpg"), load("res://assets/textures/ashlar_buff_arm.jpg"),
 		2.6, Color(1.32, 1.27, 1.2))
-	var trim := ArchKit.material(preload("res://assets/textures/stucco_diff.jpg"),
-		preload("res://assets/textures/stucco_nor.jpg"), preload("res://assets/textures/stucco_arm.jpg"), 2.0,
+	var trim := ArchKit.material(load("res://assets/textures/stucco_diff.jpg"),
+		load("res://assets/textures/stucco_nor.jpg"), load("res://assets/textures/stucco_arm.jpg"), 2.0,
 		Color(1.04, 1.03, 1.0), 0.5)
-	var roof := ArchKit.material(preload("res://assets/textures/clay_roof_diff.jpg"),
-		preload("res://assets/textures/clay_roof_nor.jpg"), preload("res://assets/textures/clay_roof_arm.jpg"),
+	var roof := ArchKit.material(load("res://assets/textures/clay_roof_diff.jpg"),
+		load("res://assets/textures/clay_roof_nor.jpg"), load("res://assets/textures/clay_roof_arm.jpg"),
 		3.2, Color(1.0, 0.9, 0.86))
-	var paving := ArchKit.material(preload("res://assets/textures/promenade_paving_diff.jpg"),
-		preload("res://assets/textures/promenade_paving_nor.jpg"), preload("res://assets/textures/promenade_paving_arm.jpg"), 3.0)
+	var paving := ArchKit.material(load("res://assets/textures/promenade_paving_diff.jpg"),
+		load("res://assets/textures/promenade_paving_nor.jpg"), load("res://assets/textures/promenade_paving_arm.jpg"), 3.0)
 	var detail := LandmarkKit.material(0.5, 0.35)
 	var glass := LandmarkKit.material(0.14, 0.4)
 	add_child(ArchKit.node(_stone, stone, "CathedralAshlar", REACH))

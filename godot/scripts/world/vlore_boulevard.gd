@@ -169,21 +169,21 @@ func build(track: RaceTrack, data: Dictionary, street: PackedByteArray, terrain:
 					benches += 1
 				next_bench += BENCH_EVERY
 			along += seg
-	var granite := ArchKit.material(preload("res://assets/textures/square_granite_diff.jpg"),
-		preload("res://assets/textures/square_granite_nor.jpg"), preload("res://assets/textures/square_granite_arm.jpg"), 1.2, Color(0.92, 0.92, 0.94), 0.6)
+	var granite := ArchKit.material(load("res://assets/textures/square_granite_diff.jpg"),
+		load("res://assets/textures/square_granite_nor.jpg"), load("res://assets/textures/square_granite_arm.jpg"), 1.2, Color(0.92, 0.92, 0.94), 0.6)
 	add_child(_node(kerb, granite, "GraniteKerbs"))
-	var paving_mat := ArchKit.material(preload("res://assets/textures/promenade_paving_diff.jpg"),
-		preload("res://assets/textures/promenade_paving_nor.jpg"), preload("res://assets/textures/promenade_paving_arm.jpg"), 2.4, Color(0.86, 0.86, 0.88), 0.8)
+	var paving_mat := ArchKit.material(load("res://assets/textures/promenade_paving_diff.jpg"),
+		load("res://assets/textures/promenade_paving_nor.jpg"), load("res://assets/textures/promenade_paving_arm.jpg"), 2.4, Color(0.86, 0.86, 0.88), 0.8)
 	add_child(_node(paving, paving_mat, "Sidewalks"))
-	var asphalt := ArchKit.material(preload("res://assets/textures/asphalt_diff.jpg"),
-		preload("res://assets/textures/asphalt_nor.jpg"), preload("res://assets/textures/asphalt_arm.jpg"), 4.0, Color(0.92, 0.92, 0.92), 0.5)
+	var asphalt := ArchKit.material(load("res://assets/textures/asphalt_diff.jpg"),
+		load("res://assets/textures/asphalt_nor.jpg"), load("res://assets/textures/asphalt_arm.jpg"), 4.0, Color(0.92, 0.92, 0.92), 0.5)
 	add_child(_node(apron, asphalt, "JunctionMouths"))
-	var lawn_mat := ArchKit.material(preload("res://assets/textures/grass_diff.jpg"),
-		preload("res://assets/textures/grass_nor.jpg"), null, 2.2, Color(0.82, 0.92, 0.72), 0.7)
+	var lawn_mat := ArchKit.material(load("res://assets/textures/grass_diff.jpg"),
+		load("res://assets/textures/grass_nor.jpg"), null, 2.2, Color(0.82, 0.92, 0.72), 0.7)
 	lawn_mat.roughness = 0.95
 	add_child(_node(lawn, lawn_mat, "Verge"))
-	var hedge_mat := ArchKit.material(preload("res://assets/textures/grass_diff.jpg"),
-		preload("res://assets/textures/grass_nor.jpg"), null, 0.9, Color(0.48, 0.62, 0.40), 1.0)
+	var hedge_mat := ArchKit.material(load("res://assets/textures/grass_diff.jpg"),
+		load("res://assets/textures/grass_nor.jpg"), null, 0.9, Color(0.48, 0.62, 0.40), 1.0)
 	hedge_mat.roughness = 0.9
 	add_child(_node(hedge, hedge_mat, "Hedges"))
 	_plaza(track, granite)
@@ -245,8 +245,8 @@ func _plaza(track: RaceTrack, kerb_mat: Material) -> void:
 		plaza_area += absf((hull[i] - c).cross(hull[i + 1] - c)) * 0.5
 		# The edge, a granite step down to the ground.
 		ArchKit.wall_quad(st, a + Vector3.DOWN * 0.6, b + Vector3.DOWN * 0.6, b, a, Color(0.85, 0.85, 0.85), Vector3(a.x + b.x - 2.0 * c.x, 0, a.z + b.z - 2.0 * c.y))
-	var rose := ArchKit.material(preload("res://assets/textures/square_granite_diff.jpg"),
-		preload("res://assets/textures/square_granite_nor.jpg"), preload("res://assets/textures/square_granite_arm.jpg"), 2.4, Color(1.08, 1.0, 0.98), 0.6)
+	var rose := ArchKit.material(load("res://assets/textures/square_granite_diff.jpg"),
+		load("res://assets/textures/square_granite_nor.jpg"), load("res://assets/textures/square_granite_arm.jpg"), 2.4, Color(1.08, 1.0, 0.98), 0.6)
 	add_child(_node(st, rose, "FlagSquarePlaza"))
 
 

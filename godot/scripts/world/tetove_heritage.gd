@@ -64,8 +64,8 @@ func build(landmark_id: String, terrain: Terrain) -> void:
 
 
 func _commit(id: String) -> void:
-	add_child(ArchKit.node(_stone, ArchKit.material(preload("res://assets/textures/rubble_wall_diff.jpg"),
-		preload("res://assets/textures/rubble_wall_nor.jpg"), preload("res://assets/textures/rubble_wall_arm.jpg"), 2.4,
+	add_child(ArchKit.node(_stone, ArchKit.material(load("res://assets/textures/rubble_wall_diff.jpg"),
+		load("res://assets/textures/rubble_wall_nor.jpg"), load("res://assets/textures/rubble_wall_arm.jpg"), 2.4,
 		Color(1.04, 1.02, 0.98)), id + "_Stone", REACH))
 	var paint := StandardMaterial3D.new()
 	paint.albedo_texture = load("res://assets/textures/painted_panels.png")
@@ -76,11 +76,11 @@ func _commit(id: String) -> void:
 	paint.roughness = 0.82
 	paint.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	add_child(ArchKit.node(_painted, paint, id + "_Painted", REACH))
-	add_child(ArchKit.node(_roof, ArchKit.material(preload("res://assets/textures/clay_roof_diff.jpg"),
-		preload("res://assets/textures/clay_roof_nor.jpg"), preload("res://assets/textures/clay_roof_arm.jpg"), 2.0,
+	add_child(ArchKit.node(_roof, ArchKit.material(load("res://assets/textures/clay_roof_diff.jpg"),
+		load("res://assets/textures/clay_roof_nor.jpg"), load("res://assets/textures/clay_roof_arm.jpg"), 2.0,
 		Color(0.95, 0.9, 0.88)), id + "_Roof", REACH))
-	add_child(ArchKit.node(_timber, ArchKit.material(preload("res://assets/textures/dark_timber_diff.jpg"),
-		preload("res://assets/textures/dark_timber_nor.jpg"), preload("res://assets/textures/dark_timber_arm.jpg"), 1.6,
+	add_child(ArchKit.node(_timber, ArchKit.material(load("res://assets/textures/dark_timber_diff.jpg"),
+		load("res://assets/textures/dark_timber_nor.jpg"), load("res://assets/textures/dark_timber_arm.jpg"), 1.6,
 		Color(0.95, 0.88, 0.8)), id + "_Timber", REACH))
 	add_child(LandmarkKit.mesh_node(_dark, LandmarkKit.material(0.6), id + "_Detail", REACH * 0.7))
 

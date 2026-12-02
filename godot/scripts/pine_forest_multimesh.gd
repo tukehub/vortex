@@ -2,7 +2,9 @@
 extends Node3D
 class_name PineForestMultiMesh
 ## Builds from supplied real tree positions; it never randomly plants on the road.
-const TREE_SCENE: PackedScene = preload("res://assets/trees/pine_tree_01_mobile.glb")
+## Loaded when built (a const preload would load it with the script,
+## for every city).
+const TREE_SCENE_PATH := "res://assets/trees/pine_tree_01_mobile.glb"
 const CHUNK_SIZE := 160.0
 var planted_transforms: Array[Transform3D] = []
 
@@ -13,7 +15,7 @@ func build_forest(transforms: Array[Transform3D]) -> void:
     planted_transforms = transforms.duplicate()
     if transforms.is_empty():
         return
-    var root := TREE_SCENE.instantiate()
+    var root := (load(TREE_SCENE_PATH) as PackedScene).instantiate()
     var parts: Array = []
     _collect_meshes(root, Transform3D.IDENTITY, parts)
     # Every spatial batch shares the prepared surfaces of its tree part.

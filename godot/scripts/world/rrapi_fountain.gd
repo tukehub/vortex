@@ -181,14 +181,14 @@ func _island(track: RaceTrack, ring: PackedVector2Array, xf: Transform3D) -> flo
 		y += float(h.call(i)) * w
 	y /= wsum
 	ArchKit.disc(paving, Vector3.ZERO, RING_R, y + 0.012, Color.WHITE, 48, (BASIN_R + RIM) * SPRING - 0.05)
-	var granite := ArchKit.material(preload("res://assets/textures/square_granite_diff.jpg"),
-		preload("res://assets/textures/square_granite_nor.jpg"), preload("res://assets/textures/square_granite_arm.jpg"), 1.2, Color(0.92, 0.92, 0.94), 0.6)
+	var granite := ArchKit.material(load("res://assets/textures/square_granite_diff.jpg"),
+		load("res://assets/textures/square_granite_nor.jpg"), load("res://assets/textures/square_granite_arm.jpg"), 1.2, Color(0.92, 0.92, 0.94), 0.6)
 	add_child(_node(kerb, granite, "IslandKerb"))
-	var paved := ArchKit.material(preload("res://assets/textures/promenade_paving_diff.jpg"),
-		preload("res://assets/textures/promenade_paving_nor.jpg"), preload("res://assets/textures/promenade_paving_arm.jpg"), 2.0, Color(0.92, 0.9, 0.88), 0.8)
+	var paved := ArchKit.material(load("res://assets/textures/promenade_paving_diff.jpg"),
+		load("res://assets/textures/promenade_paving_nor.jpg"), load("res://assets/textures/promenade_paving_arm.jpg"), 2.0, Color(0.92, 0.9, 0.88), 0.8)
 	add_child(_node(paving, paved, "FountainRing"))
-	var grass := ArchKit.material(preload("res://assets/textures/grass_diff.jpg"),
-		preload("res://assets/textures/grass_nor.jpg"), null, 2.2, Color(0.8, 0.92, 0.7), 0.7)
+	var grass := ArchKit.material(load("res://assets/textures/grass_diff.jpg"),
+		load("res://assets/textures/grass_nor.jpg"), null, 2.2, Color(0.8, 0.92, 0.7), 0.7)
 	grass.roughness = 0.95
 	add_child(_node(lawn, grass, "IslandLawn"))
 	return y
@@ -220,8 +220,8 @@ func _fountain(y0: float, facing := 0.0) -> void:
 	ArchKit.ring_wall(basin, c, BASIN_R + RIM, -0.8, BASIN_H, Color(0.86, 0.86, 0.8), 48)
 	ArchKit.disc(basin, c, BASIN_R + RIM, BASIN_H, Color(0.95, 0.95, 0.92), 48, BASIN_R)
 	ArchKit.ring_wall(basin, c, BASIN_R, 0.1, BASIN_H, Color(0.62, 0.68, 0.58), 48, 0.0, TAU, true)
-	var concrete := ArchKit.material(preload("res://assets/textures/concrete_diff.jpg"),
-		preload("res://assets/textures/concrete_nor.jpg"), null,
+	var concrete := ArchKit.material(load("res://assets/textures/concrete_diff.jpg"),
+		load("res://assets/textures/concrete_nor.jpg"), null,
 		1.6, Color(0.92, 0.9, 0.84), 0.9)
 	big.add_child(ArchKit.node(basin, concrete, "FountainBasin", REACH))
 	# A rough rock in the water, a worn slab on it for the lion to stand on.
@@ -231,9 +231,9 @@ func _fountain(y0: float, facing := 0.0) -> void:
 	var slab_top := 0.86
 	LandmarkKit.box(rock, Vector3(0, slab_top - 0.07, LION_Z), Vector3(0.7, 0.14, 1.6), Color(0.97, 0.95, 0.9))
 	var rock_mat := LandmarkKit.material(0.92)
-	rock_mat.albedo_texture = preload("res://assets/textures/concrete_diff.jpg")
+	rock_mat.albedo_texture = load("res://assets/textures/concrete_diff.jpg")
 	rock_mat.normal_enabled = true
-	rock_mat.normal_texture = preload("res://assets/textures/concrete_nor.jpg")
+	rock_mat.normal_texture = load("res://assets/textures/concrete_nor.jpg")
 	rock_mat.uv1_triplanar = true
 	rock_mat.uv1_scale = Vector3.ONE * 0.8
 	big.add_child(LandmarkKit.mesh_node(rock, rock_mat, "FountainRock", REACH))

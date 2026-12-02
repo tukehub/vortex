@@ -1,7 +1,9 @@
 extends Node3D
 ## Unbranded café terraces alongside the Blloku portion of the race course.
 ## Instances share meshes so several cafés add only a few draw calls.
-const FURNITURE: PackedScene = preload("res://assets/props/blloku_cafe_furniture.glb")
+## Loaded when built (a const preload would load it with the script,
+## for every city).
+const FURNITURE_PATH := "res://assets/props/blloku_cafe_furniture.glb"
 
 func _collect_furniture(node: Node, parent_transform: Transform3D, parts: Array) -> void:
 	var combined := parent_transform
@@ -15,7 +17,7 @@ func _collect_furniture(node: Node, parent_transform: Transform3D, parts: Array)
 func _add_furniture(placements: Array[Transform3D]) -> void:
 	if placements.is_empty():
 		return
-	var root := FURNITURE.instantiate()
+	var root := (load(FURNITURE_PATH) as PackedScene).instantiate()
 	var parts: Array = []
 	_collect_furniture(root, Transform3D.IDENTITY, parts)
 	# Keep bounds local to small groups: one MultiMesh for the whole Blloku

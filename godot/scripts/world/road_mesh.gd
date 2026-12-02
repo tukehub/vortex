@@ -143,7 +143,7 @@ func add_paved_median(track: RaceTrack, start: float, length_m: float) -> void:
 				LandmarkKit.quad_facing(mesh, previous[j], row[j], row[j + 1], previous[j + 1], color, Vector3.UP)
 		previous = row
 	var mat := LandmarkKit.material(0.89)
-	mat.albedo_texture = preload("res://assets/textures/cobble_diff.jpg")
+	mat.albedo_texture = load("res://assets/textures/cobble_diff.jpg")
 	mat.uv1_triplanar = true
 	mat.uv1_scale = Vector3.ONE * 1.6
 	var median := LandmarkKit.mesh_node(mesh, mat, "LungomarePavedMedian", 1400.0)
@@ -860,7 +860,7 @@ static func _make_barrier_mat() -> StandardMaterial3D:
 	var mat := StandardMaterial3D.new()
 	mat.vertex_color_use_as_albedo = true
 	mat.roughness = 0.8
-	mat.albedo_texture = preload("res://assets/textures/barrier_concrete.png")
+	mat.albedo_texture = load("res://assets/textures/barrier_concrete.png")
 	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	return mat
@@ -1073,7 +1073,7 @@ func _build_showcase_pavement(track: RaceTrack, hw: float) -> void:
 				LandmarkKit.quad_facing(st, previous[1], row[1], row[2], previous[2], slab.darkened(0.12), Vector3.UP)
 			previous = row
 	pavement_mat = LandmarkKit.material(0.91)
-	pavement_mat.albedo_texture = preload("res://assets/textures/cobble_diff.jpg")
+	pavement_mat.albedo_texture = load("res://assets/textures/cobble_diff.jpg")
 	pavement_mat.uv1_triplanar = true
 	pavement_mat.uv1_scale = Vector3.ONE * 0.89
 	var pavement := LandmarkKit.mesh_node(st, pavement_mat, "TiranaShowcasePavement", 650.0)

@@ -40,10 +40,10 @@ func build(terrain: Terrain) -> bool:
 		towers += 1
 	built["tower"] = towers
 	var stone_mat := LandmarkKit.material(0.93)
-	stone_mat.albedo_texture = preload("res://assets/textures/castle_wall_diff.jpg")
+	stone_mat.albedo_texture = load("res://assets/textures/castle_wall_diff.jpg")
 	stone_mat.albedo_color = Color(0.95, 0.93, 0.88)
 	stone_mat.normal_enabled = true
-	stone_mat.normal_texture = preload("res://assets/textures/castle_wall_nor.jpg")
+	stone_mat.normal_texture = load("res://assets/textures/castle_wall_nor.jpg")
 	stone_mat.uv1_triplanar = true
 	stone_mat.uv1_scale = Vector3.ONE * 0.3
 	add_child(LandmarkKit.mesh_node(_stone, stone_mat, "KaleMasonry", REACH))

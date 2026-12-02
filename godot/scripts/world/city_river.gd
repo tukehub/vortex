@@ -101,7 +101,7 @@ func _water() -> void:
 	water_mat = ShaderMaterial.new()
 	water_mat.shader = SHADER
 	# CC0 wave ripples (tools/build_wave_normals.py).
-	water_mat.set_shader_parameter("wave_nor", preload("res://assets/textures/water_waves_nor.png"))
+	water_mat.set_shader_parameter("wave_nor", load("res://assets/textures/water_waves_nor.png"))
 	water_mat.set_shader_parameter("use_waves", true)
 	var lanes := [-1.0, -0.6, -0.25, 0.0, 0.25, 0.6, 1.0]
 	var start := 0
@@ -154,14 +154,14 @@ func _banks() -> void:
 				_embankment(riprap, walk, i, j, side)
 			elif not walled_i and not walled_j:
 				_gravel(gravel, i, j, side)
-	var pebbles := ArchKit.material(preload("res://assets/textures/river_pebbles_diff.jpg"),
-		preload("res://assets/textures/river_pebbles_nor.jpg"), preload("res://assets/textures/river_pebbles_arm.jpg"), 3.0,
+	var pebbles := ArchKit.material(load("res://assets/textures/river_pebbles_diff.jpg"),
+		load("res://assets/textures/river_pebbles_nor.jpg"), load("res://assets/textures/river_pebbles_arm.jpg"), 3.0,
 		Color(1.02, 1.0, 0.96))
-	var stones := ArchKit.material(preload("res://assets/textures/castle_wall_diff.jpg"),
-		preload("res://assets/textures/castle_wall_nor.jpg"), preload("res://assets/textures/castle_wall_arm.jpg"), 2.6,
+	var stones := ArchKit.material(load("res://assets/textures/castle_wall_diff.jpg"),
+		load("res://assets/textures/castle_wall_nor.jpg"), load("res://assets/textures/castle_wall_arm.jpg"), 2.6,
 		Color(1.12, 1.1, 1.06))
-	var paving := ArchKit.material(preload("res://assets/textures/promenade_paving_diff.jpg"),
-		preload("res://assets/textures/promenade_paving_nor.jpg"), preload("res://assets/textures/promenade_paving_arm.jpg"), 2.4)
+	var paving := ArchKit.material(load("res://assets/textures/promenade_paving_diff.jpg"),
+		load("res://assets/textures/promenade_paving_nor.jpg"), load("res://assets/textures/promenade_paving_arm.jpg"), 2.4)
 	for part in [[gravel, pebbles, "GravelBanks"], [riprap, stones, "Embankment"], [walk, paving, "RiverWalk"]]:
 		var st: SurfaceTool = part[0]
 		st.generate_normals()
@@ -288,8 +288,8 @@ func _race_bridge(bridge: Dictionary, track: RaceTrack) -> void:
 		var basis := Basis.looking_at(flow, Vector3.UP)
 		ArchKit.box(concrete, Vector3(c.x, (bottom + top) * 0.5, c.z), Vector3(2.0 * half - 3.0, top - bottom, 1.6), Color(0.84, 0.84, 0.82), basis)
 		ArchKit.box(concrete, Vector3(c.x, top - 0.3, c.z), Vector3(2.0 * half - 1.0, 0.6, 2.2), Color(0.88, 0.88, 0.86), basis)
-	var cmat := ArchKit.material(preload("res://assets/textures/concrete_wall_diff.jpg"),
-		preload("res://assets/textures/concrete_wall_nor.jpg"), null, 3.0, Color(1.05, 1.05, 1.04))
+	var cmat := ArchKit.material(load("res://assets/textures/concrete_wall_diff.jpg"),
+		load("res://assets/textures/concrete_wall_nor.jpg"), null, 3.0, Color(1.05, 1.05, 1.04))
 	add_child(ArchKit.node(concrete, cmat, "RaceBridge%d" % race_bridges, REACH))
 	var rmesh := ArchKit.node(rail, LandmarkKit.material(0.4, 0.7), "RaceBridgeRail%d" % race_bridges, 900.0)
 	rmesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -387,10 +387,10 @@ func _stone_bridge(foot: Dictionary) -> void:
 					stone.add_vertex(p)
 		arches += 1
 	arches += 1
-	var smat := ArchKit.material(preload("res://assets/textures/castle_wall_diff.jpg"),
-		preload("res://assets/textures/castle_wall_nor.jpg"), preload("res://assets/textures/castle_wall_arm.jpg"), 2.4,
+	var smat := ArchKit.material(load("res://assets/textures/castle_wall_diff.jpg"),
+		load("res://assets/textures/castle_wall_nor.jpg"), load("res://assets/textures/castle_wall_arm.jpg"), 2.4,
 		Color(1.18, 1.16, 1.1))
-	var pmat := ArchKit.material(preload("res://assets/textures/cobble_diff.jpg"), preload("res://assets/textures/rubble_wall_nor.jpg"), null, 2.0, Color(0.95, 0.93, 0.9))
+	var pmat := ArchKit.material(load("res://assets/textures/cobble_diff.jpg"), load("res://assets/textures/rubble_wall_nor.jpg"), null, 2.0, Color(0.95, 0.93, 0.9))
 	add_child(ArchKit.node(stone, smat, "StoneBridge%d" % footbridges, REACH))
 	var deck_node := ArchKit.node(pave, pmat, "StoneBridgeDeck%d" % footbridges, 900.0)
 	deck_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
