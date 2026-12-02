@@ -82,9 +82,13 @@ var pickup_director: PickupDirector
 ## rounding can never make a scan stop short of a bend that would count.
 const NO_LOWER := 1.0 - 1e-9
 ## How often a bot re-plans its speed and line, and over how many ticks
-## the field's plans are spread.
+## the field's plans are spread. 1: every bot plans on the same tick, as
+## always. 6 spreads them (AI p95 per tick about halves) but moves when each
+## bot sees a bend by up to 5 ticks; over whole races that shifts results
+## enough to flip the hard difficulty's rubber-band check (tests/rubber_band),
+## so it stays off until the difficulty tuning is re-checked with it on.
 const PLAN_INTERVAL := 0.1
-const PLAN_PHASES := 6
+const PLAN_PHASES := 1
 ## Where the bots read the road's general direction for their line.
 const LINE_LOOK: Array[float] = [15.0, 25.0, 35.0, 45.0, 55.0]
 static var profile := false

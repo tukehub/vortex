@@ -327,28 +327,22 @@ func wrap_s(d: float) -> float:
 	return d
 
 
-## The arc position the last locate() resolved, and the frame it was in:
-## pos(), tangent(), curv() ... at the same s (as the simulation asks several
-## times a tick) reuse it instead of resolving it again. The result is the
-## same bits either way.
+## The arc position the last locate() resolved: pos(), tangent(), curv() ...
+## at the same s (as the simulation asks several times a tick) reuse it
+## instead of resolving it again. The result is the same bits either way.
+## Only s is compared, so the check costs next to nothing when s is new;
+## build() forgets it (the frame changes under it), and tracks put together
+## by hand start without one.
 var _loc_s := NAN
-var _loc_l := NAN
-var _loc_ds := NAN
-var _loc_m := -1
-var _loc_crossings := -1
 ## While build() runs the frames and crossings change under fixed sizes:
 ## no reuse then.
 var _building := false
 
 
 func locate(s: float) -> void:
-	if s == _loc_s and not _building and L == _loc_l and ds == _loc_ds and M == _loc_m and crossings.size() == _loc_crossings:
+	if s == _loc_s:
 		return
-	_loc_s = s
-	_loc_l = L
-	_loc_ds = ds
-	_loc_m = M
-	_loc_crossings = crossings.size()
+	_loc_s = NAN if _building else s
 	_virt = false
 	if s >= VIRT * 0.5:
 		var k := floori((s - VIRT + VIRT_SPAN * 0.5) / VIRT_SPAN)
@@ -373,16 +367,14 @@ func locate(s: float) -> void:
 	_t = f - fi
 
 
-## Everything the simulation reads about one arc position, filled in one
-## locate() by sample(): the same values pos(), tangent(), normal(), curv()
-## and the edges return, bit for bit. Reuse one per caller.
+## The frame at one arc position, filled in one locate() by sample(): the
+## same values pos(), tangent(), normal() and curv() return, bit for bit.
+## Reuse one per caller.
 class Sample:
 	var point := Vector3.ZERO     # pos(s, d)
 	var tangent := Vector3.ZERO   # tangent(s): unit, 3D
 	var normal := Vector3.ZERO    # normal(s): the driver's right, flat
 	var curv := 0.0
-	var edge_l := 0.0
-	var edge_r := 0.0
 
 
 func sample(out: Sample, s: float, d: float) -> Sample:
@@ -397,8 +389,6 @@ func sample(out: Sample, s: float, d: float) -> Sample:
 		out.tangent = Vector3(lerpf(VTX[i0], VTX[i1], t), lerpf(VTY[i0], VTY[i1], t), lerpf(VTZ[i0], VTZ[i1], t)).normalized()
 		out.normal = Vector3(vnx, 0.0, vnz)
 		out.curv = lerpf(VK[i0], VK[i1], t)
-		out.edge_l = lerpf(VEL[i0], VEL[i1], t) if EDGE_L.size() == M else half_w
-		out.edge_r = lerpf(VER[i0], VER[i1], t) if EDGE_R.size() == M else half_w
 		return out
 	var nx := lerpf(NX[i0], NX[i1], t)
 	var nz := lerpf(NZ[i0], NZ[i1], t)
@@ -406,8 +396,6 @@ func sample(out: Sample, s: float, d: float) -> Sample:
 	out.tangent = Vector3(lerpf(TX[i0], TX[i1], t), lerpf(TY[i0], TY[i1], t), lerpf(TZ[i0], TZ[i1], t)).normalized()
 	out.normal = Vector3(nx, 0.0, nz)
 	out.curv = lerpf(K[i0], K[i1], t)
-	out.edge_l = lerpf(EDGE_L[i0], EDGE_L[i1], t) if EDGE_L.size() == M else half_w
-	out.edge_r = lerpf(EDGE_R[i0], EDGE_R[i1], t) if EDGE_R.size() == M else half_w
 	return out
 
 
@@ -464,10 +452,14 @@ func height(s: float) -> float:
 var _kmax := PackedFloat32Array()
 var _kmax_levels := 0
 var _kmax_m := -1
+## The curvature the table was built from: K edited afterwards (tests set
+## it by hand) rebuilds it. Comparing packed arrays is one memory compare.
+var _kmax_k := PackedFloat32Array()
 
 
 func _kmax_build() -> void:
 	_kmax_m = M
+	_kmax_k = K.duplicate()
 	_kmax_levels = 1
 	while (1 << _kmax_levels) <= M:
 		_kmax_levels += 1
@@ -497,7 +489,7 @@ func _kmax_range(a: int, b: int) -> float:
 func curv_bound(s: float, reach: float) -> float:
 	if M < 2:
 		return INF
-	if _kmax_m != M or K.size() != M:
+	if _kmax_m != M or K != _kmax_k:
 		_kmax_build()
 	var first := int(floor(fposmod(s, L) / ds)) % M
 	var count := int(ceil(reach / ds)) + 3
