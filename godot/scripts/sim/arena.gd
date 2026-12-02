@@ -151,9 +151,21 @@ func take_events() -> Array:
 	return out
 
 
+static func _order_cmp(a: ArenaCar, b: ArenaCar) -> bool:
+	return a.score > b.score if a.score != b.score else a.id < b.id
+
+
+## Score, then id: a total order, so a standing that is still sorted is the
+## sorted standing, and only a change of places sorts again.
 func compute_order() -> void:
-	order = cars.duplicate()
-	order.sort_custom(func(a: ArenaCar, b: ArenaCar) -> bool: return a.score > b.score if a.score != b.score else a.id < b.id)
+	var sorted := order.size() == cars.size()
+	for i in order.size() - 1:
+		if not _order_cmp(order[i], order[i + 1]):
+			sorted = false
+			break
+	if not sorted:
+		order = cars.duplicate()
+		order.sort_custom(_order_cmp)
 	for i in order.size():
 		order[i].place = i + 1
 

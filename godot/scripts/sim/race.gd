@@ -78,6 +78,15 @@ var pickup_director: PickupDirector
 ## written separately.
 ## tests/sim_benchmark: microseconds spent in each phase of step(), summed
 ## while `profile` is on. Static, so never part of the state or its hash.
+## A bound on a bend's speed is shrunk by this before it may end a scan, so
+## rounding can never make a scan stop short of a bend that would count.
+const NO_LOWER := 1.0 - 1e-9
+## How often a bot re-plans its speed and line, and over how many ticks
+## the field's plans are spread.
+const PLAN_INTERVAL := 0.1
+const PLAN_PHASES := 6
+## Where the bots read the road's general direction for their line.
+const LINE_LOOK: Array[float] = [15.0, 25.0, 35.0, 45.0, 55.0]
 static var profile := false
 static var profile_us := {}
 const SKIP_HASH := ["track", "events", "player", "humans", "cars", "order", "opt", "pickup_director", "diff", "handling",
@@ -313,14 +322,31 @@ static func _order_cmp(a: CarState, b: CarState) -> bool:
 
 
 func compute_order() -> void:
-	order = cars.duplicate()
-	order.sort_custom(_order_cmp)
+	# Places rarely change between two ticks. When the standing order is
+	# still strictly sorted (no two cars level) it is the only sorted order,
+	# exactly what sorting a fresh copy would give, so it is kept as is.
+	# Otherwise (an overtake, or cars level on the grid) it is sorted anew,
+	# as always, from the grid order.
+	if not _order_still_sorted():
+		order = cars.duplicate()
+		order.sort_custom(_order_cmp)
 	for i in order.size():
 		var c := order[i]
 		var np := i + 1
 		if started and c.place > 0 and np < c.place and not c.finished:
 			c.fans += FANS.place * (c.place - np)
 		c.place = np
+
+
+func _order_still_sorted() -> bool:
+	if order.size() != cars.size() or order.is_empty():
+		return false
+	for i in order.size() - 1:
+		var a := order[i]
+		var b := order[i + 1]
+		if not _order_cmp(a, b) or _order_cmp(b, a):
+			return false
+	return true
 
 
 func leader() -> CarState:
@@ -446,8 +472,10 @@ func step(dt: float) -> void:
 					emit({"t": "lap", "car": c, "lap": li + 1})
 	compute_order()
 	# rubber band + difficulty (bots only)
+	# The first two still racing, found once for every bot's rubber band.
+	var lead := _racing_front()
 	for c in cars:
-		c.vmax_mul = 1.0 if c.is_player else diff.speed * c.ai.skill * rubber_band(c)
+		c.vmax_mul = 1.0 if c.is_player else diff.speed * c.ai.skill * _band(c, lead[0], lead[1])
 	if profile:
 		_lap("laps_order", t0)
 
@@ -462,14 +490,12 @@ static func _lap(phase: String, t0: int) -> int:
 ## A bot behind the player gains a little, a bot ahead of the player or far
 ## clear of second place loses a little. The player's own car is never touched.
 func rubber_band(c: CarState) -> float:
-	if c.is_player or c.finished:
-		return 1.0
-	var mul := 1.0
-	if player != null and not player.finished:
-		var behind := (player.progress - c.progress) / maxf(1.0, float(diff.band))
-		mul += clampf(behind, 0.0, 1.0) * float(diff.catch_up) - clampf(-behind, 0.0, 1.0) * float(diff.lead_drag)
-	# `order` is current: finished cars first, then by progress. Only the
-	# first two still racing matter (no filtered copy of the order per bot).
+	var lead := _racing_front()
+	return _band(c, lead[0], lead[1])
+
+
+## The first and second cars still racing in `order` (null when none).
+func _racing_front() -> Array[CarState]:
 	var first: CarState = null
 	var second: CarState = null
 	for o in order:
@@ -480,6 +506,17 @@ func rubber_band(c: CarState) -> float:
 		else:
 			second = o
 			break
+	return [first, second]
+
+
+func _band(c: CarState, first: CarState, second: CarState) -> float:
+	if c.is_player or c.finished:
+		return 1.0
+	var mul := 1.0
+	if player != null and not player.finished:
+		var behind := (player.progress - c.progress) / maxf(1.0, float(diff.band))
+		mul += clampf(behind, 0.0, 1.0) * float(diff.catch_up) - clampf(-behind, 0.0, 1.0) * float(diff.lead_drag)
+	# `order` is current: finished cars first, then by progress.
 	if second != null and first == c:
 		var gap := float(diff.runaway_gap)
 		var clear: float = c.progress - second.progress
@@ -758,8 +795,13 @@ func _update_via(c: CarState, s_was: float) -> void:
 ## `a_lat` of lateral grip carries through every bend within `reach` metres.
 func corner_speed(s: float, a_lat: float, decel: float, reach: float) -> float:
 	var v_t := INF
+	# As in ai_drive: stop once no bend left within reach could go lower.
+	var sharpest := track.curv_bound(s, reach)
+	if sharpest < 1e-4:
+		return v_t
+	var floor_v2 := a_lat / sharpest * NO_LOWER
 	var x := 0.0
-	while x <= reach:
+	while x <= reach and sqrt(floor_v2 + 2.0 * decel * x) * NO_LOWER < v_t:
 		var k := absf(track.curv(s + x))
 		if k >= 1e-4:
 			var allow := sqrt(a_lat / k + 2.0 * decel * x)
@@ -1349,31 +1391,51 @@ func ai_drive(c: CarState, dt: float) -> void:
 	ai.plan_t -= dt
 	ai.t -= dt
 	if ai.plan_t <= 0.0:
-		ai.plan_t = 0.1
+		ai.plan_t = PLAN_INTERVAL
+		if time <= dt * 1.5:
+			# Every bot plans on the first tick, then each keeps its own
+			# phase of the 0.1 s cadence (by car id): the look-ahead scans
+			# fall on different ticks instead of all on one. Same rate, same
+			# plan; seeded and identical on every peer.
+			ai.plan_t += float(c.id % PLAN_PHASES) * dt
 		var a_lat: float = c.def.grip * 22.0 * 0.93 * (0.93 if wet else 1.0)
 		var v_t: float = c.def.vmax * c.vmax_mul * (1.3 if c.nitro_t > 0.0 else 1.0) * (0.55 if c.stun_t > 0.0 else 1.0)
-		var x := 0.0
-		while x <= 240.0:
-			var k := absf(T.curv(c.s + x))
-			if k >= 1e-4:
-				var vc := sqrt(a_lat / k)
-				var allow := sqrt(vc * vc + 2.0 * 19.0 * x)
-				if allow < v_t:
-					v_t = allow
-			x += 6.0
+		# The slowest bend within 240 m sets the target speed. No bend ahead
+		# is sharper than `sharpest` (RaceTrack.curv_bound), so where even it
+		# could not pull the target below what it is, the scan is skipped,
+		# and it stops as soon as the bends left cannot either. Same answer.
+		var sharpest := T.curv_bound(c.s, 240.0)
+		if sharpest >= 1e-4:
+			var floor_v2 := a_lat / sharpest * NO_LOWER
+			var x := 0.0
+			while x <= 240.0 and sqrt(floor_v2 + 2.0 * 19.0 * x) * NO_LOWER < v_t:
+				var k := absf(T.curv(c.s + x))
+				if k >= 1e-4:
+					var vc := sqrt(a_lat / k)
+					var allow := sqrt(vc * vc + 2.0 * 19.0 * x)
+					if allow < v_t:
+						v_t = allow
+				x += 6.0
 		ai.v_t = v_t
 		var ka := 0.0
-		for xx in [15.0, 25.0, 35.0, 45.0, 55.0]:
+		for xx: float in LINE_LOOK:
 			ka += T.curv(c.s + xx)
 		ka /= 5.0
 		var d_t := clampf(ka * 900.0, -1.0, 1.0) * (hw - 3.5) * ai.line_amt + ai.lane_bias
 		if c.slots.size() < 3:
 			var bp = null
 			var bd := 80.0
-			for p in pickups:
+			var lap := T.L
+			var cs := c.s
+			for p: Dictionary in pickups:
 				if not p.alive:
 					continue
-				var ds := T.wrap_s(p.s - c.s)
+				# RaceTrack.wrap_s(p.s - c.s), inline.
+				var ds := fmod(float(p.s) - cs, lap)
+				if ds > lap * 0.5:
+					ds -= lap
+				elif ds < -lap * 0.5:
+					ds += lap
 				if ds > 8.0 and ds < bd:
 					bd = ds
 					bp = p
@@ -1477,13 +1539,16 @@ func ai_weapons(c: CarState) -> void:
 			if lead != null and lead != c and lead.progress - c.progress > 40.0 and r < 0.6:
 				fire = true
 		"nitro":
+			# Straight for 140 m: certain without a scan when no bend there
+			# can be as sharp as the limit.
 			var straight := true
-			var x := 0.0
-			while x <= 140.0:
-				if absf(T.curv(c.s + x)) > 1.0 / 160.0:
-					straight = false
-					break
-				x += 10.0
+			if T.curv_bound(c.s, 140.0) > 1.0 / 160.0:
+				var x := 0.0
+				while x <= 140.0:
+					if absf(T.curv(c.s + x)) > 1.0 / 160.0:
+						straight = false
+						break
+					x += 10.0
 			if straight and c.v > c.def.vmax * 0.55 and r < 0.8:
 				fire = true
 		"shield":

@@ -146,6 +146,9 @@ func _can_edit(race, s: float) -> bool:
 
 
 func _straight(race, s: float) -> bool:
+	# No bend within 140 m as sharp as the limit: straight, without a scan.
+	if race.track.curv_bound(s, 140.0) <= 1.0 / 140.0:
+		return true
 	for x in range(0, 141, 20):
 		if absf(race.track.curv(s + x)) > 1.0 / 140.0:
 			return false

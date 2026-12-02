@@ -181,6 +181,8 @@ func build(data: Dictionary, reverse := false) -> void:
 	# were being built may stand.
 	_building = false
 	_loc_s = NAN
+	# Built with the track, not on the first look-ahead mid-race.
+	_kmax_build()
 
 
 func _sprint_build(data: Dictionary, reverse: bool) -> void:
@@ -453,6 +455,60 @@ func height(s: float) -> float:
 	if _virt:
 		return lerpf(VY[_i0], VY[_i1], _t)
 	return lerpf(Y[_i0], Y[_i1], _t)
+
+
+## Range maxima of |K| over the lap samples (a sparse table, built with the
+## track, or when first asked for on a track built by hand): curv_bound() answers "how sharp can any bend be in
+## the next `reach` metres" without walking them. The AI's look-ahead scans
+## use it to skip, or stop early, where no bend could lower their answer.
+var _kmax := PackedFloat32Array()
+var _kmax_levels := 0
+var _kmax_m := -1
+
+
+func _kmax_build() -> void:
+	_kmax_m = M
+	_kmax_levels = 1
+	while (1 << _kmax_levels) <= M:
+		_kmax_levels += 1
+	_kmax.resize(_kmax_levels * M)
+	for i in M:
+		_kmax[i] = absf(K[i])
+	for level in range(1, _kmax_levels):
+		var half := 1 << (level - 1)
+		var row := level * M
+		var prev := (level - 1) * M
+		for i in M - (1 << level) + 1:
+			_kmax[row + i] = maxf(_kmax[prev + i], _kmax[prev + i + half])
+
+
+func _kmax_range(a: int, b: int) -> float:
+	var n := b - a + 1
+	var level := 0
+	while (2 << level) <= n:
+		level += 1
+	return maxf(_kmax[level * M + a], _kmax[level * M + b - (1 << level) + 1])
+
+
+## An upper bound (never below) of |curv(s + x)| for every x in [0, reach],
+## s on the lap. Interpolated curvature lies between its two samples, so the
+## largest sample in the covered range bounds it; a hair of margin covers
+## rounding in the interpolation.
+func curv_bound(s: float, reach: float) -> float:
+	if M < 2:
+		return INF
+	if _kmax_m != M or K.size() != M:
+		_kmax_build()
+	var first := int(floor(fposmod(s, L) / ds)) % M
+	var count := int(ceil(reach / ds)) + 3
+	var top: float
+	if count >= M:
+		top = _kmax_range(0, M - 1)
+	elif first + count - 1 < M:
+		top = _kmax_range(first, first + count - 1)
+	else:
+		top = maxf(_kmax_range(first, M - 1), _kmax_range(0, first + count - 1 - M))
+	return top * 1.000001 + 1e-9
 
 
 ## Nearest sample index within max_r metres, or -1.

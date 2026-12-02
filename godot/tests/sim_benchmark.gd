@@ -32,25 +32,41 @@ func _inputs(ticks: int, seed_value: int) -> Array:
 	return out
 
 
+## --no-hash: timing only (state_hash() every tick costs more than the step).
+var hash_ticks := true
+
+
 func _run(sim, label: Dictionary, inputs: Array, steps: int) -> Dictionary:
 	var times := PackedFloat64Array()
 	times.resize(steps)
+	var ai_ticks := PackedFloat64Array()
+	ai_ticks.resize(steps)
 	var digest := 0
 	var player_index: int = sim.cars.find(sim.player)
 	for t in steps:
 		if player_index >= 0:
 			sim.apply_packed(player_index, inputs[t])
+		var ai0 := int(Race.profile_us.get("ai", 0))
 		var t0 := Time.get_ticks_usec()
 		sim.step(DT)
 		times[t] = float(Time.get_ticks_usec() - t0)
+		ai_ticks[t] = float(int(Race.profile_us.get("ai", 0)) - ai0)
 		sim.take_events()
-		digest = hash([digest, sim.state_hash()])
+		if hash_ticks:
+			digest = hash([digest, sim.state_hash()])
 	var sorted := times.duplicate()
 	sorted.sort()
 	var total := 0.0
 	for v in times:
 		total += v
+	var ai_sorted := ai_ticks.duplicate()
+	ai_sorted.sort()
 	var row := label.duplicate()
+	# The AI's own cost per tick: planning ticks show as its p95 and max.
+	row["ai_us_median"] = ai_sorted[steps / 2]
+	row["ai_us_p95"] = ai_sorted[int(steps * 0.95)]
+	row["ai_us_p99"] = ai_sorted[int(steps * 0.99)]
+	row["ai_us_max"] = ai_sorted[-1]
 	row.merge({"steps": steps, "cars": sim.cars.size(), "us_mean": snappedf(total / steps, 0.01),
 		"us_median": sorted[steps / 2], "us_p95": sorted[int(steps * 0.95)], "us_max": sorted[-1], "digest": digest})
 	return row
@@ -67,6 +83,8 @@ func _ready() -> void:
 			cities = Array(a.substr(9).split(","))
 		elif a.begins_with("--out="):
 			out_path = a.substr(6)
+		elif a == "--no-hash":
+			hash_ticks = false
 	var inputs := _inputs(steps, 77)
 	var rows := []
 	Race.profile = true
