@@ -223,8 +223,10 @@ func _process(dt: float) -> void:
 ## Hand the square's weapons to the pools, each drawn back along its flight
 ## by the part of a step the cars have not reached yet.
 func _draw_weapons(alpha: float) -> void:
+	# world_units is the effects' reusable buffer: emptied, never swapped
+	# for the shared read-only NO_UNITS.
 	if arena.projs.is_empty() and arena.mines.is_empty() and arena.domes.is_empty():
-		effects.world_units = FxVisual.NO_UNITS
+		effects.world_units.clear()
 		return
 	var lag := (1.0 - alpha) * DT
 	var units := effects.world_units
